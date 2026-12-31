@@ -10,7 +10,6 @@ import {
   TONES,
   applyWordOrder,
   combineEntries,
-  deriveEntry,
   displayOrtho,
   generateEntries,
   makeNumeralEntries,
@@ -550,20 +549,6 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>
                     <Btn size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Btn>
                     <Btn size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Btn>
-                    {state.affixes.map((a) => (
-                      <Btn key={a.id} title={`Derive with ${a.type === 'prefix' ? a.form + '-' : '-' + a.form} (${a.gloss})`}
-                        onClick={() => {
-                          try {
-                            const d = deriveEntry(state, e, a);
-                            if (d) update({ lexicon: [...state.lexicon, d] });
-                            else setStatus({ severity: 'error', message: 'Derivation blocked by a banned vowel pair at the junction.' });
-                          } catch (err) {
-                            setStatus({ severity: 'error', message: `Derivation failed: ${String(err)}` });
-                          }
-                        }}>
-                        +{a.type === 'prefix' ? a.form + '-' : '-' + a.form}
-                      </Btn>
-                    ))}
                     <Btn size="small" color="error" onClick={() => update({ lexicon: state.lexicon.filter((x) => x.id !== e.id) })}>✕</Btn>
                   </Row>
                   {editingId === e.id && (

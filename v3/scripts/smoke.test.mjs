@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import initialize from '../dist/main.mjs';
 
 function mockApi() {
-  const registrations = { tools: [], dialogs: [], components: [], keybindings: [], slashCommands: [], importers: [], icons: [], webhooks: {} };
+  const registrations = { tools: [], dialogs: [], components: [], keybindings: [], slashCommands: [], importers: [], icons: [], webhooks: {}, order: [] };
   const notifications = [];
   const savedPages = [];
   const noop = () => {};
@@ -22,11 +22,11 @@ function mockApi() {
     savedPages,
     registerPreference: (p) => p.defaultValue,
     registerIcon: (i) => registrations.icons.push(i),
-    registerTool: (t) => registrations.tools.push(t),
-    registerDialog: (id, render) => registrations.dialogs.push({ id, render }),
+    registerTool: (t) => { registrations.tools.push(t); registrations.order.push(['tool', t.id]); },
+    registerDialog: (id, render) => { registrations.dialogs.push({ id, render }); registrations.order.push(['dialog', id]); },
     registerSlashCommand: (c, cb) => registrations.slashCommands.push({ ...c, callback: cb }),
     registerKeybinding: (k, cb) => registrations.keybindings.push({ ...k, callback: cb }),
-    registerImporter: (ext, label, cbOrDialog) => registrations.importers.push({ ext, label, cb: typeof cbOrDialog === 'function' ? cbOrDialog : null, dialog: typeof cbOrDialog === 'string' ? cbOrDialog : null }),
+    registerImporter: (ext, label, cbOrDialog) => { registrations.importers.push({ ext, label, cb: typeof cbOrDialog === 'function' ? cbOrDialog : null, dialog: typeof cbOrDialog === 'string' ? cbOrDialog : null }); registrations.order.push(['importer', typeof cbOrDialog === 'string' ? cbOrDialog : label]); },
     registerWebhookHandler: (id, schema, handler) => {
       registrations.webhooks[id] = handler;
       return { url: `/api/plugins/http/conlang-studio/${id}`, token: 'test-token' };
@@ -73,6 +73,9 @@ test('the compiled plugin registers studio UI and sync paths', () => {
   assert.equal(r.keybindings[0].allowInEditor, true);
   assert.equal(r.importers.length, 2);
   assert.ok('sync' in r.webhooks);
+  const dialogIdx = r.order.findIndex(([kind, id]) => kind === 'dialog' && id === 'conlang-studio-import');
+  const importerIdx = r.order.findIndex(([kind, id]) => kind === 'importer' && id === 'conlang-studio-import');
+  assert.ok(dialogIdx !== -1 && importerIdx !== -1 && dialogIdx < importerIdx, 'the import dialog must be registered before the importer that opens it');
 });
 
 test('the sync webhook builds Lexicon/Grammar/Etymology pages with native hashtag nodes', () => {

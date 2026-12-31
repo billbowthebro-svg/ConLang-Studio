@@ -184,6 +184,23 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
   }, [state]);
 
+  React.useEffect(() => {
+    const onError = (e: ErrorEvent) => {
+      e.preventDefault();
+      setStatus({ severity: 'error', message: `Caught: ${e.message}` });
+    };
+    const onRejection = (e: PromiseRejectionEvent) => {
+      e.preventDefault();
+      setStatus({ severity: 'error', message: `Caught: ${String(e.reason)}` });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
   const update = (changes: Partial<ConlangState>) => setState((s) => ({ ...s, ...changes }));
 
   const sync = async () => {
@@ -533,22 +550,20 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>
                     <Btn size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Btn>
                     <Btn size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Btn>
-                    <TextField select size="small" value="" SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 110 }}
-                      onChange={(ev) => {
-                        try {
-                          const affix = state.affixes.find((a) => a.id === ev.target.value);
-                          if (affix) {
-                            const d = deriveEntry(state, e, affix);
+                    {state.affixes.map((a) => (
+                      <Btn key={a.id} title={`Derive with ${a.type === 'prefix' ? a.form + '-' : '-' + a.form} (${a.gloss})`}
+                        onClick={() => {
+                          try {
+                            const d = deriveEntry(state, e, a);
                             if (d) update({ lexicon: [...state.lexicon, d] });
                             else setStatus({ severity: 'error', message: 'Derivation blocked by a banned vowel pair at the junction.' });
+                          } catch (err) {
+                            setStatus({ severity: 'error', message: `Derivation failed: ${String(err)}` });
                           }
-                        } catch (err) {
-                          setStatus({ severity: 'error', message: `Derivation failed: ${String(err)}` });
-                        }
-                      }}>
-                      <option value="">derive…</option>
-                      {state.affixes.map((a) => <option key={a.id} value={a.id}>{a.type === 'prefix' ? a.form + '-' : '-' + a.form} ({a.gloss})</option>)}
-                    </TextField>
+                        }}>
+                        +{a.type === 'prefix' ? a.form + '-' : '-' + a.form}
+                      </Btn>
+                    ))}
                     <Btn size="small" color="error" onClick={() => update({ lexicon: state.lexicon.filter((x) => x.id !== e.id) })}>✕</Btn>
                   </Row>
                   {editingId === e.id && (

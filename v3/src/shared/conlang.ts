@@ -693,3 +693,256 @@ export function parseProject(raw: string): ConlangState {
   }
   return { ...DEFAULT_STATE, ...project } as ConlangState;
 }
+
+// ---------- v2 parity: bulk generation, numerals, derivation, translation ----------
+
+export function conceptList(state: ConlangState): [string, string][] {
+  const custom = (state.customConcepts || []).map((c) => [c[0], c[1]] as [string, string]);
+  return [...CONCEPTS, ...custom];
+}
+
+export function generateEntries(state: ConlangState, count: number, existing: LexEntry[]): LexEntry[] {
+  const entries = [...existing];
+  const usedForms = new Set(existing.map((e) => renderWord(state, e, 'ipa')));
+  const startIdx = entries.length;
+  const concepts = conceptList(state);
+  for (let i = 0; i < count; i++) {
+    const idx = startIdx + i;
+    const concept = concepts[idx % concepts.length];
+    const cycle = Math.floor(idx / concepts.length);
+    let sylls = genSyllables(state);
+    let form = renderWord(state, { sylls, seed: 0 } as LexEntry, 'ipa');
+    let guard = 0;
+    while (usedForms.has(form) && guard++ < 6) {
+      sylls = genSyllables(state);
+      form = renderWord(state, { sylls, seed: 0 } as LexEntry, 'ipa');
+    }
+    usedForms.add(form);
+    entries.push({
+      id: newId(),
+      sylls,
+      seed: rand(100000),
+      gloss: concept[0] + (cycle > 0 ? ` (${cycle + 1})` : ''),
+      definition: cycle > 0 ? `Additional sense ${cycle + 1} of this concept.` : '',
+      pos: concept[1],
+      origin: 'concept',
+      concept: concept[0],
+      classId: concept[1] === 'Noun' && state.nounClasses.length ? state.nounClasses[rand(state.nounClasses.length)].id : '',
+    });
+  }
+  return entries;
+}
+
+export function makeNumeralEntries(state: ConlangState): LexEntry[] {
+  const base = state.numeralBase;
+  const nums: LexEntry[] = [];
+  for (let i = 0; i <= base; i++) {
+    nums.push({
+      id: newId(),
+      sylls: genSyllables(state),
+      seed: rand(100000),
+      gloss: String(i),
+      definition: `The cardinal number ${i}, in the base-${base} numeral system.`,
+      pos: 'Numeral',
+      classId: '',
+      numeral: i,
+      origin: 'numeral',
+    });
+  }
+  return nums;
+}
+
+export function tokenizeIPA(state: ConlangState, str: string): Token[] {
+  const inv = [...state.consonants, ...state.vowels].sort((a, b) => b.length - a.length);
+  const tokens: Token[] = [];
+  let i = 0;
+  while (i < str.length) {
+    let matched: string | null = null;
+    for (const ph of inv) {
+      if (str.startsWith(ph, i)) { matched = ph; break; }
+    }
+    if (matched) {
+      tokens.push(makeToken(state, state.vowels.includes(matched) ? 'V' : 'C', matched));
+      i += matched.length;
+    } else {
+      tokens.push({ type: 'C', ph: str[i] });
+      i += 1;
+    }
+  }
+  return tokens;
+}
+
+export function syllabify(tokens: Token[]): Syllable[] {
+  const sylls: Syllable[] = [];
+  let cur: Syllable = { onset: [], nucleus: null as unknown as Token, coda: [] };
+  let pending: Token[] = [];
+  const flush = (final: boolean) => {
+    if (final) { cur.coda = [...cur.coda, ...pending]; pending = []; }
+    if (cur.nucleus || cur.onset.length || cur.coda.length) sylls.push(cur);
+    cur = { onset: [], nucleus: null as unknown as Token, coda: [] };
+  };
+  for (const t of tokens) {
+    if (t.type === 'V') {
+      if (cur.nucleus) {
+        let nextOnset: Token | null = null;
+        if (pending.length > 1) {
+          cur.coda = [...cur.coda, ...pending.slice(0, -1)];
+          nextOnset = pending[pending.length - 1];
+        } else if (pending.length === 1) {
+          nextOnset = pending[0];
+        }
+        flush(false);
+        if (nextOnset) cur.onset = [nextOnset];
+        pending = [];
+        cur.nucleus = t;
+      } else {
+        cur.nucleus = t;
+      }
+    } else {
+      if (cur.nucleus) pending.push(t);
+      else cur.onset.push(t);
+    }
+  }
+  flush(true);
+  return sylls;
+}
+
+const cloneSylls = (sylls: Syllable[]): Syllable[] => sylls.map((s) => ({ onset: [...s.onset], nucleus: { ...s.nucleus }, coda: [...s.coda] }));
+
+export function deriveEntry(state: ConlangState, entry: LexEntry, affix: Affix): LexEntry | null {
+  const affSylls = syllabify(tokenizeIPA(state, affix.form));
+  if (!affSylls.length) return null;
+  const base = cloneSylls(entry.sylls);
+  const aff = cloneSylls(affSylls);
+  let left = affix.type === 'prefix' ? aff : base;
+  let right = affix.type === 'prefix' ? base : aff;
+
+  const L = left[left.length - 1];
+  const R = right[0];
+  if (L && R && L.nucleus && R.nucleus && L.coda.length === 0 && R.onset.length === 0) {
+    const a = L.nucleus.ph;
+    const b = R.nucleus.ph;
+    const banned = state.bannedPairs.some((p) => p[0] === a && p[1] === b);
+    if (banned) return null;
+    const ch = state.soundChanges.find((c) => c.a === a && c.b === b);
+    if (ch) {
+      R.onset = [...L.onset, ...R.onset];
+      R.nucleus = makeToken(state, 'V', ch.to);
+      left = left.slice(0, -1);
+    }
+  }
+  const sylls = [...left, ...right];
+  return {
+    id: newId(),
+    seed: rand(100000),
+    sylls,
+    gloss: entry.gloss + ' (' + affix.gloss + ')',
+    pos: entry.pos,
+    definition: `Derived from "${entry.gloss}" with the ${affix.type} "${affix.form}".`,
+    classId: entry.classId,
+    origin: 'derived',
+    derivedFrom: entry.id,
+    derivedVia: { type: affix.type, form: affix.form, gloss: affix.gloss },
+  };
+}
+
+export function combineEntries(state: ConlangState, a: LexEntry, b: LexEntry): LexEntry {
+  const sylls = [...cloneSylls(a.sylls), ...cloneSylls(b.sylls)];
+  return {
+    id: newId(),
+    seed: rand(100000),
+    sylls,
+    gloss: `${a.gloss} + ${b.gloss}`,
+    pos: a.pos,
+    definition: `Compound of "${a.gloss}" and "${b.gloss}".`,
+    classId: a.classId,
+    origin: 'compound',
+    compoundGlosses: [a.gloss, b.gloss],
+  };
+}
+
+export function lookupEntry(state: ConlangState, word: string): LexEntry | null {
+  const w = word.toLowerCase();
+  const lex = state.lexicon;
+  const exact = lex.find((e) => e.gloss.toLowerCase() === w);
+  if (exact) return exact;
+  const candidates: string[] = [];
+  if (w.endsWith('es')) candidates.push(w.slice(0, -2));
+  if (w.endsWith('s')) candidates.push(w.slice(0, -1));
+  if (w.endsWith('ed')) candidates.push(w.slice(0, -2), w.slice(0, -1));
+  if (w.endsWith('ing')) candidates.push(w.slice(0, -3), w.slice(0, -3) + 'e');
+  if (w.endsWith('ly')) candidates.push(w.slice(0, -2));
+  for (const c of candidates) {
+    const found = lex.find((e) => e.gloss.toLowerCase() === c);
+    if (found) return found;
+  }
+  return lex.find((e) => e.gloss.toLowerCase().startsWith(w + ' (')) || null;
+}
+
+export function guessPos(w: string): string {
+  if (['the', 'a', 'an'].includes(w)) return 'Article';
+  if (['i', 'you', 'he', 'she', 'it', 'we', 'they', 'this', 'that', 'who', 'what'].includes(w)) return 'Pronoun';
+  if (['and', 'or', 'but', 'because', 'if'].includes(w)) return 'Conjunction';
+  if (['in', 'on', 'under', 'with', 'of', 'to', 'from', 'without'].includes(w)) return 'Adposition';
+  if (w.endsWith('ly')) return 'Adverb';
+  if (w.endsWith('ing') || w.endsWith('ed')) return 'Verb';
+  return 'Noun';
+}
+
+export interface TranslationToken {
+  original: string;
+  entry: LexEntry | null;
+  created: boolean;
+  role?: string;
+}
+
+export function applyWordOrder(state: ConlangState, tokens: TranslationToken[]): TranslationToken[] {
+  const order = state.wordOrder;
+  if (!order || order.length === 0) return tokens;
+  const verbIdx = tokens.findIndex((t) => t.entry && t.entry.pos === 'Verb');
+  const tagged = tokens.map((t, i) => {
+    let role = '';
+    if (t.entry) {
+      if (t.entry.pos === 'Verb') role = 'V';
+      else if ((t.entry.pos === 'Noun' || t.entry.pos === 'Pronoun') && verbIdx >= 0) role = i < verbIdx ? 'S' : 'O';
+    }
+    return { ...t, role };
+  });
+  const used = new Set<number>();
+  const out: TranslationToken[] = [];
+  order.forEach((slot) => {
+    const idx = tagged.findIndex((t, i) =>
+      !used.has(i) && t.entry &&
+      (slot.role ? t.role === slot.role || (t.role === '' && t.entry.pos === slot.cat) : t.entry.pos === slot.cat),
+    );
+    if (idx >= 0) { used.add(idx); out.push(tagged[idx]); }
+  });
+  tagged.forEach((t, i) => { if (!used.has(i)) out.push(t); });
+  return out;
+}
+
+export function translateText(state: ConlangState, text: string, autoCreate: boolean): { tokens: TranslationToken[]; lexicon: LexEntry[] } {
+  const words = text.trim().split(/\s+/).map((t) => t.replace(/[^a-zA-Z'-]/g, '')).filter(Boolean);
+  let lex = [...state.lexicon];
+  const tokens: TranslationToken[] = words.map((orig) => {
+    const found = lookupEntry({ ...state, lexicon: lex }, orig);
+    if (found) return { original: orig, entry: found, created: false };
+    if (autoCreate) {
+      const guessed = guessPos(orig.toLowerCase());
+      const entry: LexEntry = {
+        id: newId(),
+        sylls: genSyllables(state),
+        seed: rand(100000),
+        gloss: orig.toLowerCase(),
+        definition: '',
+        origin: 'translator',
+        pos: state.categories.includes(guessed) ? guessed : 'Noun',
+        classId: guessed === 'Noun' && state.nounClasses.length ? state.nounClasses[rand(state.nounClasses.length)].id : '',
+      };
+      lex.push(entry);
+      return { original: orig, entry, created: true };
+    }
+    return { original: orig, entry: null, created: false };
+  });
+  return { tokens, lexicon: autoCreate ? lex : state.lexicon };
+}

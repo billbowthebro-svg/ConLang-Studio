@@ -129,3 +129,12 @@ test('the open-in-studio importer opens its dialog from the callback with the fi
   assert.equal(api.registrations.opened.id, 'conlang-studio-import');
   assert.equal(api.registrations.opened.data.fileData, '{"lexicon":[],"consonants":["p"]}');
 });
+
+test('engine parity: studio render exposes the v2 feature set', () => {
+  const api = mockApi();
+  initialize(api);
+  const comp = api.registrations.components[0].render;
+  for (const marker of ['Translate', 'Generate vocabulary', 'Generate numerals', 'derive', 'Ban pair', 'Add change', 'Diacritic spellings', 'Tone spellings', 'Add slot', 'Add class', 'Idioms', 'Word histories', 'Sync to World']) {
+    assert.ok(comp.includes(marker), `studio block render should include: ${marker}`);
+  }
+});

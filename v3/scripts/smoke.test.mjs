@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import initialize from '../dist/main.mjs';
+
+function mockApi() {
+  const registrations = { tools: [], dialogs: [], components: [], keybindings: [], slashCommands: [], importers: [], icons: [], webhooks: {} };
+  const notifications = [];
+  const savedPages = [];
+  const noop = () => {};
+  const extractTags = (content) => {
+    const tags = [];
+    for (const node of Array.isArray(content) ? content : []) {
+      for (const child of Array.isArray(node?.children) ? node.children : []) {
+        if (child && child.type === 'hashtag') tags.push(String(child.tag ?? child.hashtag ?? child.value ?? child.children?.[0]?.text ?? '').replace(/^#/, ''));
+      }
+    }
+    return tags;
+  };
+  const api = {
+    registrations,
+    notifications,
+    savedPages,
+    registerPreference: (p) => p.defaultValue,
+    registerIcon: (i) => registrations.icons.push(i),
+    registerTool: (t) => registrations.tools.push(t),
+    registerDialog: (id, render) => registrations.dialogs.push({ id, render }),
+    registerSlashCommand: (c, cb) => registrations.slashCommands.push({ ...c, callback: cb }),
+    registerKeybinding: (k, cb) => registrations.keybindings.push({ ...k, callback: cb }),
+    registerImporter: (ext, label, cbOrDialog) => registrations.importers.push({ ext, label, cb: typeof cbOrDialog === 'function' ? cbOrDialog : null, dialog: typeof cbOrDialog === 'string' ? cbOrDialog : null }),
+    registerWebhookHandler: (id, schema, handler) => {
+      registrations.webhooks[id] = handler;
+      return { url: `/api/plugins/http/conlang-studio/${id}`, token: 'test-token' };
+    },
+    openDialog: (id, data) => { registrations.opened = { id, data }; },
+    savePage: (input) => {
+      const page = { id: input.id && input.id > 0 ? input.id : savedPages.length + 1, name: input.name, content: input.content, meta: input.meta || {}, _computed: { _tags: extractTags(input.content) } };
+      if (page.id > savedPages.length) savedPages.push(page); else savedPages[page.id - 1] = page;
+      return page;
+    },
+    notify: (n) => notifications.push(n),
+    logger: { debug: noop, info: noop, warn: noop, error: noop },
+  };
+  return api;
+}
+
+const PROJECT = {
+  langName: 'Testlang',
+  consonants: ['p', 't', 'k', 'm', 'n', 's', 'a'.length ? 'l' : 'l', 'r'],
+  vowels: ['a', 'e', 'i', 'o', 'u'],
+  positions: { initial: ['p', 't', 'k', 'm', 'n', 's', 'l', 'r'], medial: ['p', 't', 'k', 'm', 'n', 's', 'l', 'r'], final: ['p', 't', 'k', 'm', 'n', 's', 'l', 'r'] },
+  sylMin: 1, sylMax: 2, clusters: false, initialVowelProb: 10, finalVowelProb: 25,
+  harmony: 'none', harmonyStrength: 80, bannedPairs: [], soundChanges: [],
+  tonesEnabled: false, vowelTones: {}, stress: 'penultimate', stressOrtho: 'acute', stressCustom: 'ˈ',
+  ortho: {}, orthoDia: {}, orthoTone: {},
+  categories: ['Noun', 'Verb'], wordOrder: [{ cat: 'Noun', role: 'S' }, { cat: 'Verb', role: 'V' }],
+  nounClasses: [], affixes: [{ id: 'a1', type: 'suffix', form: 'na', gloss: 'PL', target: 'Noun', meaning: 'plural' }],
+  lexicon: [
+    { id: 'w1', seed: 7, sylls: [{ onset: [{ type: 'C', ph: 'p' }], nucleus: { type: 'V', ph: 'a' }, coda: [] }], gloss: 'water', pos: 'Noun', isRoot: true, origin: 'concept', concept: 'water' },
+  ],
+  idioms: [], vocabSize: 10, numeralBase: 10, diacritics: {}, phonemeWeights: {}, customConcepts: [],
+};
+
+test('the compiled plugin registers studio UI and sync paths', () => {
+  const api = mockApi();
+  initialize(api);
+  const r = api.registrations;
+  assert.equal(r.tools.length, 1);
+  assert.equal(r.tools[0].id, 'conlang-studio');
+  assert.ok(r.tools[0].render.includes('__CONLANG_SYNC__'), 'launcher render carries the sync endpoint');
+  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio', 'conlang-studio-import']);
+  assert.equal(r.slashCommands[0].label, 'ConLang Studio');
+  assert.equal(r.keybindings[0].shortcut, 'Ctrl+Alt+S');
+  assert.equal(r.keybindings[0].allowInEditor, true);
+  assert.equal(r.importers.length, 2);
+  assert.ok('sync' in r.webhooks);
+});
+
+test('the sync webhook builds Lexicon/Grammar/Etymology pages with native hashtag nodes', () => {
+  const api = mockApi();
+  initialize(api);
+  const result = api.registrations.webhooks.sync({ body: { project: PROJECT } });
+  assert.equal(result.pages, 4); // index + lexicon + grammar + etymology
+  const names = api.savedPages.map((p) => p.name);
+  assert.ok(names.some((n) => n.includes('Testlang language')));
+  assert.ok(names.some((n) => n.includes('Lexicon')));
+  assert.ok(names.some((n) => n.includes('Grammar')));
+  assert.ok(names.some((n) => n.includes('Etymology')));
+  assert.ok(result.tags.includes('conlang'), `expected native conlang tag, got ${result.tags}`);
+  assert.ok(result.tags.includes('lexicon'));
+  assert.equal(api.notifications.length, 1);
+  assert.equal(api.notifications[0].severity, 'success');
+});
+
+test('the project importer syncs pages from a raw project file', () => {
+  const api = mockApi();
+  initialize(api);
+  const importer = api.registrations.importers.find((i) => typeof i.cb === 'function');
+  importer.cb(JSON.stringify(PROJECT));
+  assert.equal(api.savedPages.length, 4);
+});
+
+test('the open-in-studio importer routes to the import dialog', () => {
+  const api = mockApi();
+  initialize(api);
+  const importer = api.registrations.importers.find((i) => i.dialog === 'conlang-studio-import');
+  assert.ok(importer);
+});

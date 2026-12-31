@@ -262,7 +262,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         <Col>
           <Box>
             <Typography variant="subtitle2">Consonants (click ✕ to remove; set frequency weight, 0 = never)</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 220, overflowY: 'auto' }}>
               {state.consonants.map((c) => (
                 <Row key={c}>
                   <Btn size="small" variant="outlined" onClick={() => update({ consonants: state.consonants.filter((x) => x !== c) })}>{c} ✕</Btn>
@@ -278,7 +278,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Box>
           <Box>
             <Typography variant="subtitle2">Vowels</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 220, overflowY: 'auto' }}>
               {state.vowels.map((v) => (
                 <Row key={v}>
                   <Btn size="small" variant="outlined" onClick={() => update({ vowels: state.vowels.filter((x) => x !== v) })}>{v} ✕</Btn>

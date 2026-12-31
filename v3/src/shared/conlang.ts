@@ -66,8 +66,22 @@ export const DIACRITICS = [
   { s: '̆', label: 'extra short' },
 ];
 
-export const DEFAULT_CONS = ['p', 't', 'k', 'b', 'd', 'g', 'm', 'n', 'ŋ', 's', 'z', 'ʃ', 'ʒ', 'f', 'v', 'θ', 'ð', 'x', 'h', 'l', 'r', 'ɾ', 'j', 'w', 'ɲ', 'c', 'ɟ', 'q', 'ʔ', 't͡ʃ'];
-export const DEFAULT_VOWELS = ['a', 'e', 'i', 'o', 'u', 'ɛ', 'ɔ', 'æ', 'ɑ', 'ə', 'ɪ', 'ʊ'];
+/** The full IPA consonant set (pulmonic chart plus clicks, ejectives, implosives). */
+export const DEFAULT_CONS = [
+  'p', 'b', 't', 'd', 'ʈ', 'ɖ', 'c', 'ɟ', 'k', 'g', 'q', 'ɢ', 'ʔ',
+  'm', 'ɱ', 'n', 'ɳ', 'ɴ', 'ŋ',
+  'ʘ', 'ǀ', 'ǃ', 'ǂ', 'ǁ',
+  'ɓ', 'ɗ', 'ʄ', 'ɠ', 'ʛ',
+  "pʼ", "tʼ", "kʼ", "qʼ",
+  'f', 'v', 'θ', 'ð', 's', 'z', 'ʃ', 'ʒ', 'ɬ', 'ɮ',
+  't͡s', 'd͡z', 't͡ʃ', 'd͡ʒ', 'ʈ͡ʂ', 'ɖ͡ʐ',
+  'ɹ', 'ɻ', 'j', 'ɰ',
+  'l', 'ɭ', 'ʎ', 'ʟ',
+  'x', 'ɣ', 'ʍ', 'ʋ',
+  'ħ', 'ʕ', 'h', 'ɦ',
+  'r', 'ɾ', 'ʀ', 'ʁ',
+];
+export const DEFAULT_VOWELS = VOWEL_DATA.map((v) => v.s);
 
 export interface Token {
   type: 'C' | 'V';

@@ -59,6 +59,27 @@ const Col = (props: Record<string, unknown> & { children?: React.ReactNode }) =>
 const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
   <Button size="small" variant="outlined" {...props} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }} />
 );
+// The host remounts plugin UI on polling renders, which resets DOM scroll.
+// ScrollBox persists scrollTop per area so menus don't snap back to the top.
+const ScrollBox = (props: Record<string, unknown> & { scrollKey: string; children?: React.ReactNode }) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(SAVE_KEY + ':scroll:' + props.scrollKey) || 0);
+      if (ref.current && saved > 0) ref.current.scrollTop = saved;
+    } catch { /* storage unavailable */ }
+  }, [props.scrollKey]);
+  return (
+    <Box
+      ref={ref}
+      {...props}
+      onScroll={(e: React.UIEvent<HTMLDivElement>) => {
+        try { localStorage.setItem(SAVE_KEY + ':scroll:' + props.scrollKey, String(e.currentTarget.scrollTop)); } catch { /* ignore */ }
+        if (typeof props.onScroll === 'function') (props.onScroll as (e: unknown) => void)(e);
+      }}
+    />
+  );
+};
 const Check = (props: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
   <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
     <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
@@ -276,7 +297,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         <Col>
           <Box>
             <Typography variant="subtitle2">Consonants — the full IPA chart; click a symbol to include or exclude it</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
+            <ScrollBox scrollKey="cons" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
               {allCons.map((c) => {
                 const on = state.consonants.includes(c);
                 return (
@@ -289,7 +310,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   </Row>
                 );
               })}
-            </Box>
+            </ScrollBox>
             <Row>
               <TextField size="small" label="Add custom symbol (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('consonants', newCons, setNewCons)}>Add</Btn>
@@ -297,7 +318,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Box>
           <Box>
             <Typography variant="subtitle2">Vowels — the full IPA vowel chart; click to include or exclude</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
+            <ScrollBox scrollKey="vowels" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
               {allVowels.map((v) => {
                 const on = state.vowels.includes(v);
                 return (
@@ -310,7 +331,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   </Row>
                 );
               })}
-            </Box>
+            </ScrollBox>
             <Row>
               <TextField size="small" label="Add custom symbol (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Btn>
@@ -318,7 +339,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Box>
           <Box>
             <Typography variant="subtitle2">Consonant positions (initial / medial / final)</Typography>
-            <Box sx={{ maxHeight: 180, overflowY: 'auto' }}>
+            <ScrollBox scrollKey="positions" sx={{ maxHeight: 180, overflowY: 'auto' }}>
               <Col>
                 {state.consonants.map((c) => (
                   <Row key={c}>
@@ -331,7 +352,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   </Row>
                 ))}
               </Col>
-            </Box>
+            </ScrollBox>
           </Box>
           <Typography variant="subtitle2">Syllable and word shape</Typography>
           <Row>
@@ -485,7 +506,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               setGloss('');
             }}>Add manual word</Btn>
           </Row>
-          <Box sx={{ maxHeight: 380, overflowY: 'auto' }}>
+          <ScrollBox scrollKey="lexicon" sx={{ maxHeight: 380, overflowY: 'auto' }}>
             <Col>
               {visibleLexicon.map((e) => (
                 <Box key={e.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
@@ -544,7 +565,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               ))}
               {!visibleLexicon.length && <Typography color="text.secondary">No words here yet.</Typography>}
             </Col>
-          </Box>
+          </ScrollBox>
           <Typography variant="subtitle2">Idioms & phrases</Typography>
           <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
             <Row>

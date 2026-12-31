@@ -138,3 +138,21 @@ test('engine parity: studio render exposes the v2 feature set', () => {
     assert.ok(comp.includes(marker), `studio block render should include: ${marker}`);
   }
 });
+
+test('every studio tab renders without throwing (bug net)', async () => {
+  const { renderToString } = await import('react-dom/server');
+  const React = (await import('react')).default ?? (await import('react'));
+  for (const tab of ['project', 'sounds', 'spelling', 'lexicon', 'grammar', 'etymology', 'translate']) {
+    const store = { 'conlang-studio-v3:tab': tab, 'conlang-studio-v3': JSON.stringify(PROJECT) };
+    globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+    const api = mockApi();
+    initialize(api);
+    const comp = api.registrations.components[0].render;
+    const fn = new Function('return (' + comp + ')')();
+    const components = new Proxy({}, { get: (_t, n) => (p) => React.createElement('div', { 'data-c': String(n) }, p?.children) });
+    const html = renderToString(React.createElement(fn, { React, components, element: { data: {} }, updateElement: () => {}, readOnly: false, configurationReadOnly: false, children: [] }));
+    assert.ok(html.length > 100, `tab ${tab} should render`);
+    assert.ok(!html.includes('Studio hit an error'), `tab ${tab} rendered into the error boundary`);
+  }
+  delete globalThis.localStorage;
+});

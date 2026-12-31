@@ -120,6 +120,20 @@ function download(filename: string, data: string, api: PluginToolRenderProps['ap
   URL.revokeObjectURL(a.href);
 }
 
+class Boundary extends React.Component<{ children?: React.ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: String(error) };
+  }
+  render() {
+    return this.state.error ? (
+      <Typography variant="body2" sx={{ color: 'error.main', p: 1 }}>Studio hit an error: {this.state.error}</Typography>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
 /** The studio body, shared by the left-panel tool and the in-page studio block. */
 export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const { api } = props;
@@ -247,6 +261,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   };
 
   const body = (
+    <Boundary>
     <Box sx={{ p: 1 }}>
       <Row sx={{ mb: 1 }}>
         <TextField size="small" label="Language name" value={state.langName} onChange={(e) => update({ langName: e.target.value })} sx={{ minWidth: 200 }} />
@@ -364,7 +379,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Row>
           <Typography variant="subtitle2">Vowel harmony</Typography>
           <Row>
-            <TextField select size="small" label="Harmony" value={state.harmony} onChange={(e) => update({ harmony: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 160 }}>
+            <TextField select size="small" label="Harmony" value={state.harmony} onChange={(e) => update({ harmony: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }}>
               {[['none', 'None'], ['frontback', 'Front / back'], ['rounded', 'Rounded / unrounded'], ['height', 'Height']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
             {state.harmony !== 'none' && (
@@ -373,11 +388,11 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Row>
           <Typography variant="subtitle2">Illegal vowel combinations (across syllable boundaries)</Typography>
           <Row>
-            <TextField select size="small" value={pairA || state.vowels[0] || 'a'} onChange={(e) => setPairA(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={pairA || state.vowels[0] || 'a'} onChange={(e) => setPairA(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
             <Typography>+</Typography>
-            <TextField select size="small" value={pairB || state.vowels[0] || 'a'} onChange={(e) => setPairB(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={pairB || state.vowels[0] || 'a'} onChange={(e) => setPairB(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
             <Btn variant="outlined" onClick={() => {
@@ -392,15 +407,15 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Row>
           <Typography variant="subtitle2">Sound changes at vowel junctions (a + b → to)</Typography>
           <Row>
-            <TextField select size="small" value={chA || state.vowels[0] || 'a'} onChange={(e) => setChA(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={chA || state.vowels[0] || 'a'} onChange={(e) => setChA(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
             <Typography>+</Typography>
-            <TextField select size="small" value={chB || state.vowels[0] || 'a'} onChange={(e) => setChB(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={chB || state.vowels[0] || 'a'} onChange={(e) => setChB(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
             <Typography>→</Typography>
-            <TextField select size="small" value={chTo || state.vowels[0] || 'a'} onChange={(e) => setChTo(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={chTo || state.vowels[0] || 'a'} onChange={(e) => setChTo(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
             <Btn variant="outlined" onClick={() => {
@@ -429,7 +444,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           {state.tonesEnabled && (
             <Row>
               {state.vowels.map((v) => (
-                <TextField key={v} select size="small" label={`Tone of ${v}`} value={state.vowelTones[v] || 'none'} onChange={(e) => update({ vowelTones: { ...state.vowelTones, [v]: e.target.value } })} SelectProps={{ native: true }} sx={{ minWidth: 130 }}>
+                <TextField key={v} select size="small" label={`Tone of ${v}`} value={state.vowelTones[v] || 'none'} onChange={(e) => update({ vowelTones: { ...state.vowelTones, [v]: e.target.value } })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 130 }}>
                   <option value="none">No tone</option>
                   {TONES.map((t) => <option key={t.id} value={t.id}>{t.label} {t.mark}</option>)}
                 </TextField>
@@ -437,10 +452,10 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </Row>
           )}
           <Row>
-            <TextField select size="small" label="Stressed syllable" value={state.stress} onChange={(e) => update({ stress: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 160 }}>
+            <TextField select size="small" label="Stressed syllable" value={state.stress} onChange={(e) => update({ stress: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }}>
               {[['none', 'No stress'], ['first', 'First'], ['last', 'Final'], ['penultimate', 'Penultimate'], ['antepenultimate', 'Antepenultimate'], ['random', 'Random (fixed per word)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
-            <TextField select size="small" label="Stress in spelling" value={state.stressOrtho} onChange={(e) => update({ stressOrtho: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 180 }}>
+            <TextField select size="small" label="Stress in spelling" value={state.stressOrtho} onChange={(e) => update({ stressOrtho: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 180 }}>
               {[['none', 'Not written'], ['acute', 'Acute accent on vowel'], ['ipa', 'IPA mark ˈ'], ['custom', 'Custom prefix']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
             {state.stressOrtho === 'custom' && (
@@ -482,14 +497,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       {tab === 'lexicon' && (
         <Col>
           <Row>
-            <TextField select size="small" label="Show" value={lexFilter} onChange={(e) => setLexFilter(e.target.value as typeof lexFilter)} SelectProps={{ native: true }}>
+            <TextField select size="small" label="Show" value={lexFilter} onChange={(e) => setLexFilter(e.target.value as typeof lexFilter)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               <option value="all">All words</option>
               <option value="roots">Roots only</option>
             </TextField>
             <TextField type="number" size="small" label="Vocab size" value={state.vocabSize} inputProps={{ min: 1, max: 2000 }} sx={{ width: 100 }}
               onChange={(e) => update({ vocabSize: Number(e.target.value) })} />
             <Btn variant="contained" onClick={() => update({ lexicon: generateEntries(state, state.vocabSize, state.lexicon) })}>Generate vocabulary</Btn>
-            <TextField select size="small" label="Base" value={state.numeralBase} onChange={(e) => update({ numeralBase: Number(e.target.value) })} SelectProps={{ native: true }}>
+            <TextField select size="small" label="Base" value={state.numeralBase} onChange={(e) => update({ numeralBase: Number(e.target.value) })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               {[[4, '4'], [5, '5'], [8, '8'], [10, '10'], [12, '12'], [20, '20']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
             <Btn variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Btn>
@@ -497,7 +512,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Row>
           <Row>
             <TextField size="small" label="Gloss" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 200 }} />
-            <TextField select size="small" label="POS" value={pos} onChange={(e) => setPos(e.target.value)} SelectProps={{ native: true }} sx={{ minWidth: 120 }}>
+            <TextField select size="small" label="POS" value={pos} onChange={(e) => setPos(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 120 }}>
               {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </TextField>
             <Btn variant="outlined" disabled={!gloss.trim()} onClick={() => {
@@ -517,13 +532,17 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>
                     <Btn size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Btn>
                     <Btn size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Btn>
-                    <TextField select size="small" value="" SelectProps={{ native: true }} sx={{ minWidth: 110 }}
+                    <TextField select size="small" value="" SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 110 }}
                       onChange={(ev) => {
-                        const affix = state.affixes.find((a) => a.id === ev.target.value);
-                        if (affix) {
-                          const d = deriveEntry(state, e, affix);
-                          if (d) update({ lexicon: [...state.lexicon, d] });
-                          else setStatus({ severity: 'error', message: 'Derivation blocked by a banned vowel pair at the junction.' });
+                        try {
+                          const affix = state.affixes.find((a) => a.id === ev.target.value);
+                          if (affix) {
+                            const d = deriveEntry(state, e, affix);
+                            if (d) update({ lexicon: [...state.lexicon, d] });
+                            else setStatus({ severity: 'error', message: 'Derivation blocked by a banned vowel pair at the junction.' });
+                          }
+                        } catch (err) {
+                          setStatus({ severity: 'error', message: `Derivation failed: ${String(err)}` });
                         }
                       }}>
                       <option value="">derive…</option>
@@ -535,11 +554,11 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Col sx={{ mt: 0.5 }}>
                       <Row>
                         <TextField size="small" label="Gloss" value={edit.gloss ?? ''} onChange={(ev) => setEdit({ ...edit, gloss: ev.target.value })} />
-                        <TextField select size="small" label="POS" value={edit.pos ?? 'Noun'} onChange={(ev) => setEdit({ ...edit, pos: ev.target.value })} SelectProps={{ native: true }}>
+                        <TextField select size="small" label="POS" value={edit.pos ?? 'Noun'} onChange={(ev) => setEdit({ ...edit, pos: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
                           {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
                         </TextField>
                         {state.nounClasses.length > 0 && (
-                          <TextField select size="small" label="Class" value={edit.classId ?? ''} onChange={(ev) => setEdit({ ...edit, classId: ev.target.value })} SelectProps={{ native: true }}>
+                          <TextField select size="small" label="Class" value={edit.classId ?? ''} onChange={(ev) => setEdit({ ...edit, classId: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
                             <option value="">—</option>
                             {state.nounClasses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                           </TextField>
@@ -578,7 +597,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               <TextField size="small" label="Custom written form (overrides joined words)" value={newIdiom.customForm} onChange={(e) => setNewIdiom({ ...newIdiom, customForm: e.target.value })} sx={{ minWidth: 220 }} />
             </Row>
             <Row>
-              <TextField select size="small" label="Add word to phrase" value={idiomWord} onChange={(e) => setIdiomWord(e.target.value)} SelectProps={{ native: true }} sx={{ minWidth: 160 }}>
+              <TextField select size="small" label="Add word to phrase" value={idiomWord} onChange={(e) => setIdiomWord(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 160 }}>
                 <option value="">Choose a word…</option>
                 {state.lexicon.map((e) => <option key={e.id} value={e.id}>{displayOrtho(state, e)} ({e.gloss})</option>)}
               </TextField>
@@ -641,10 +660,10 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                 <Btn size="small" color="error" onClick={() => update({ wordOrder: state.wordOrder.filter((_, j) => j !== i) })}>✕</Btn>
               </Row>
             ))}
-            <TextField select size="small" value={newSlot.cat} onChange={(e) => setNewSlot({ ...newSlot, cat: e.target.value })} SelectProps={{ native: true }}>
+            <TextField select size="small" value={newSlot.cat} onChange={(e) => setNewSlot({ ...newSlot, cat: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </TextField>
-            <TextField select size="small" value={newSlot.role} onChange={(e) => setNewSlot({ ...newSlot, role: e.target.value })} SelectProps={{ native: true }} sx={{ width: 70 }}>
+            <TextField select size="small" value={newSlot.role} onChange={(e) => setNewSlot({ ...newSlot, role: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ width: 70 }}>
               <option value="">—</option><option value="S">S</option><option value="V">V</option><option value="O">O</option>
             </TextField>
             <Btn variant="outlined" onClick={() => { update({ wordOrder: [...state.wordOrder, newSlot] }); setNewSlot({ cat: 'Noun', role: '' }); }}>Add slot</Btn>
@@ -661,7 +680,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           </Col>
           <Row>
             <TextField size="small" label="Name" value={newClass.name} onChange={(e) => setNewClass({ ...newClass, name: e.target.value })} />
-            <TextField select size="small" label="Kind" value={newClass.kind} onChange={(e) => setNewClass({ ...newClass, kind: e.target.value })} SelectProps={{ native: true }}>
+            <TextField select size="small" label="Kind" value={newClass.kind} onChange={(e) => setNewClass({ ...newClass, kind: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               {['Gender', 'Animate', 'Other'].map((k) => <option key={k} value={k}>{k}</option>)}
             </TextField>
             <TextField size="small" label="Marker" value={newClass.marker} onChange={(e) => setNewClass({ ...newClass, marker: e.target.value })} sx={{ width: 90 }} />
@@ -678,13 +697,13 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             ))}
           </Col>
           <Row>
-            <TextField select size="small" label="Type" value={newAffix.type} onChange={(e) => setNewAffix({ ...newAffix, type: e.target.value as 'prefix' | 'suffix' })} SelectProps={{ native: true }}>
+            <TextField select size="small" label="Type" value={newAffix.type} onChange={(e) => setNewAffix({ ...newAffix, type: e.target.value as 'prefix' | 'suffix' })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               <option value="prefix">prefix</option><option value="suffix">suffix</option>
             </TextField>
             <TextField size="small" label="Form" value={newAffix.form} onChange={(e) => setNewAffix({ ...newAffix, form: e.target.value })} />
             <TextField size="small" label="Gloss" value={newAffix.gloss} onChange={(e) => setNewAffix({ ...newAffix, gloss: e.target.value })} />
             <TextField size="small" label="Meaning" value={newAffix.meaning} onChange={(e) => setNewAffix({ ...newAffix, meaning: e.target.value })} sx={{ minWidth: 180 }} />
-            <TextField select size="small" label="Applies to" value={newAffix.target} onChange={(e) => setNewAffix({ ...newAffix, target: e.target.value })} SelectProps={{ native: true }}>
+            <TextField select size="small" label="Applies to" value={newAffix.target} onChange={(e) => setNewAffix({ ...newAffix, target: e.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               {['Any', ...state.categories].map((c) => <option key={c} value={c}>{c}</option>)}
             </TextField>
             <Btn variant="contained" disabled={!newAffix.form?.trim()} onClick={() => {
@@ -753,6 +772,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         </Col>
       )}
     </Box>
+    </Boundary>
   );
 
   if (!big) return body;

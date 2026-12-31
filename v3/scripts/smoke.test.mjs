@@ -67,14 +67,16 @@ test('the compiled plugin registers studio UI and sync paths', () => {
   assert.equal(r.tools.length, 1);
   assert.equal(r.tools[0].id, 'conlang-studio');
   assert.ok(r.tools[0].render.includes('__CONLANG_SYNC__'), 'launcher render carries the sync endpoint');
-  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio']);
+  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio', 'conlang-studio-import']);
   assert.equal(r.slashCommands[0].label, 'ConLang Studio');
   assert.equal(r.keybindings[0].shortcut, 'Ctrl+Alt+S');
   assert.equal(r.keybindings[0].allowInEditor, true);
-  // This host forbids opening dialogs from import/export callbacks, so only
-  // callback-form importers are registered.
-  assert.equal(r.importers.length, 1);
-  assert.equal(r.importers[0].dialog, null);
+  // The dialog-based importer must be registered after its dialog, and must
+  // open the dialog from the importer callback (this host rejects the dialogId form).
+  assert.equal(r.importers.length, 2);
+  assert.ok(r.importers.every((i) => i.dialog === null), 'no dialogId-form importers');
+  const dialogIdx = r.order.findIndex(([kind, id]) => kind === 'dialog' && id === 'conlang-studio-import');
+  assert.ok(dialogIdx !== -1, 'import dialog registered');
   assert.ok('sync' in r.webhooks);
 });
 
@@ -102,8 +104,12 @@ test('the project importer syncs pages from a raw project file', () => {
   assert.equal(api.savedPages.length, 4);
 });
 
-test('no importer references a dialog (forbidden on this host)', () => {
+test('the open-in-studio importer opens its dialog from the callback with the file text', () => {
   const api = mockApi();
   initialize(api);
-  assert.ok(api.registrations.importers.every((i) => i.dialog === null));
+  const importer = api.registrations.importers.find((i) => i.label.includes('open in studio'));
+  assert.ok(importer && importer.cb);
+  importer.cb('{"lexicon":[],"consonants":["p"]}');
+  assert.equal(api.registrations.opened.id, 'conlang-studio-import');
+  assert.equal(api.registrations.opened.data.fileData, '{"lexicon":[],"consonants":["p"]}');
 });

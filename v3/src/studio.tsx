@@ -3,6 +3,7 @@ import { Box, Button, IconButton, TextField, Typography } from '@mui/material';
 import type { PluginToolRenderProps } from '@paracosm/plugin';
 import {
   CONCEPTS,
+  speechTextForEntry,
   DEFAULT_CONS,
   DEFAULT_STATE,
   DEFAULT_VOWELS,
@@ -95,16 +96,19 @@ function loadInitial(): ConlangState {
   return { ...DEFAULT_STATE, lexicon: [], idioms: [] };
 }
 
-function speakIpa(ipa: string) {
+function speakText(text: string, fallbackIpa: string) {
   if (typeof window === 'undefined' || !window.speechSynthesis) return;
   const synth = window.speechSynthesis;
   synth.cancel();
-  const text = ipaToSpeechText(ipa, 'en-US');
-  const u = new window.SpeechSynthesisUtterance!(text || ipa);
+  const u = new window.SpeechSynthesisUtterance!(text || fallbackIpa);
   u.lang = 'en-US';
   const voice = pickVoice(synth.getVoices(), 'en-US');
   if (voice) u.voice = voice as SpeechSynthesisVoice;
   synth.speak(u);
+}
+
+function speakWord(state: ConlangState, e: LexEntry) {
+  speakText(speechTextForEntry(state, e, (ipa) => ipaToSpeechText(ipa, 'en-US')), renderWord(state, e, 'ipa'));
 }
 
 function download(filename: string, data: string, api: PluginToolRenderProps['api'] | undefined) {
@@ -543,7 +547,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {visibleLexicon.map((e) => (
                 <Box key={e.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
                   <Row>
-                    <IconButton size="small" title="Speak" onClick={() => speakIpa(renderWord(state, e, 'ipa'))}>▶</IconButton>
+                    <IconButton size="small" title="Speak" onClick={() => speakWord(state, e)}>▶</IconButton>
                     <Typography sx={{ fontWeight: 700, minWidth: 100 }}>{displayOrtho(state, e) || '—'}</Typography>
                     <Typography variant="body2" sx={{ fontStyle: 'italic' }}>/ {renderWord(state, e, 'ipa')} /</Typography>
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>

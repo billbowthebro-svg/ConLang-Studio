@@ -163,7 +163,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [chA, setChA] = React.useState('');
   const [chB, setChB] = React.useState('');
   const [chTo, setChTo] = React.useState('');
-  const [lexFilter, setLexFilter] = React.useState<'all' | 'roots' | 'idioms'>('all');
+  const [lexFilter, setLexFilterRaw] = React.useState<'all' | 'roots' | 'idioms'>(() => {
+    try { const f = localStorage.getItem(SAVE_KEY + ':filter'); if (f === 'all' || f === 'roots' || f === 'idioms') return f; } catch { /* ignore */ }
+    return 'all';
+  });
+  const setLexFilter = (f: 'all' | 'roots' | 'idioms') => {
+    setLexFilterRaw(f);
+    try { localStorage.setItem(SAVE_KEY + ':filter', f); } catch { /* storage unavailable */ }
+  };
   const [newIdiom, setNewIdiom] = React.useState({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
   const [idiomWord, setIdiomWord] = React.useState('');
   const [big, setBigRaw] = React.useState(() => {
@@ -242,16 +249,16 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     setTransResult({ tokens });
   };
 
-  const phonemes = [...state.vowels, ...state.consonants];
+  const phonemes = React.useMemo(() => [...state.vowels, ...state.consonants], [state.vowels, state.consonants]);
   const statusColor = status?.severity === 'error' ? 'error.main' : status?.severity === 'success' ? 'success.main' : 'info.main';
   const visibleLexicon = lexFilter === 'roots' ? state.lexicon.filter((e) => e.isRoot) : state.lexicon;
-  const transItems = transResult ? (useOrder ? applyWordOrder(state, transResult.tokens) : transResult.tokens) : [];
+  const transItems = React.useMemo(() => (transResult ? (useOrder ? applyWordOrder(state, transResult.tokens) : transResult.tokens) : []), [transResult, useOrder, state]);
   const transOrtho = transItems.map((t) => (t.entry ? displayOrtho(state, t.entry) : `[${t.original}]`)).join(' ');
   const transIpa = transItems.map((t) => (t.entry ? renderWord(state, t.entry, 'ipa') : `[${t.original}]`)).join(' ');
   const unknownCount = transItems.filter((t) => !t.entry).length;
 
-  const allCons = [...DEFAULT_CONS, ...state.consonants.filter((c) => !DEFAULT_CONS.includes(c))];
-  const allVowels = [...DEFAULT_VOWELS, ...state.vowels.filter((v) => !DEFAULT_VOWELS.includes(v))];
+  const allCons = React.useMemo(() => [...DEFAULT_CONS, ...state.consonants.filter((c) => !DEFAULT_CONS.includes(c))], [state.consonants]);
+  const allVowels = React.useMemo(() => [...DEFAULT_VOWELS, ...state.vowels.filter((v) => !DEFAULT_VOWELS.includes(v))], [state.vowels]);
 
   const togglePhoneme = (kind: 'consonants' | 'vowels', ph: string) => {
     const has = state[kind].includes(ph);

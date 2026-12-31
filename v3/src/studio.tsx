@@ -26,6 +26,16 @@ import { ipaToSpeechText, pickVoice } from './shared/ipa';
 const SAVE_KEY = 'conlang-studio-v3';
 const LEGACY_KEY = 'conlang-forge-save-v1';
 
+const TAB_FEATURES: Record<Tab, string> = {
+  project: 'Language name and totals, one-click Sync to World (native hashtag pages), project JSON export/import, and this feature guide. Auto-saves to the browser.',
+  sounds: 'Phoneme inventory with frequency weights, consonant positions (initial/medial/final), syllable and word shape, clusters, vowel harmony, banned vowel pairs, sound changes at junctions, diacritics, lexical tone, and stress pattern.',
+  spelling: 'Written form for every phoneme (with variants), plus spellings for diacritics and tones. Stress marking in spelling.',
+  lexicon: 'Word list with IPA and ▶ pronunciation, word editor (gloss, POS, class, definition, respell from IPA), root marking, derivation via affixes, compounds, bulk vocabulary generation, numerals, and idioms & phrases.',
+  grammar: 'Word categories, sentence word-order template with reordering, noun classes (gender/animacy), and derivational affixes.',
+  etymology: 'Designated root words and a history line for every derived, compound, numeral, or translator-coined word.',
+  translate: 'English → your language with dictionary lookup, optional sentence word-order, auto-creating unknown words, IPA view, word-by-word breakdown, and copy.',
+};
+
 type Tab = 'project' | 'sounds' | 'spelling' | 'lexicon' | 'grammar' | 'etymology' | 'translate';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'project', label: 'Project' },
@@ -39,10 +49,13 @@ const TABS: { id: Tab; label: string }[] = [
 
 // Only host components available in BOTH panel tools and custom page elements.
 const Row = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
-  <Box sx={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 1, alignItems: 'center' }} {...props} />
+  <Box sx={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }} {...props} />
 );
 const Col = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
-  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} {...props} />
+  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} {...props} />
+);
+const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
+  <Button size="small" variant="outlined" {...props} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }} />
 );
 const Check = (props: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
   <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -88,7 +101,14 @@ function download(filename: string, data: string, api: PluginToolRenderProps['ap
 export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const { api } = props;
   const [state, setState] = React.useState<ConlangState>(loadInitial);
-  const [tab, setTab] = React.useState<Tab>('project');
+  const [tab, setTabRaw] = React.useState<Tab>(() => {
+    try { const t = localStorage.getItem(SAVE_KEY + ':tab'); if (t && TABS.some((x) => x.id === t)) return t as Tab; } catch { /* ignore */ }
+    return 'project';
+  });
+  const setTab = (t: Tab) => {
+    setTabRaw(t);
+    try { localStorage.setItem(SAVE_KEY + ':tab', t); } catch { /* storage unavailable */ }
+  };
   const [status, setStatus] = React.useState<{ severity: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [newCons, setNewCons] = React.useState('');
   const [newVowel, setNewVowel] = React.useState('');
@@ -192,13 +212,13 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         <Typography variant="body2" color="text.secondary">
           {state.lexicon.length} words · {state.consonants.length} consonants · {state.vowels.length} vowels · {state.affixes.length} affixes
         </Typography>
-        <Button size="small" variant="outlined" onClick={() => setBig(true)} title="Open the studio in a large dedicated view">⤢ Large view</Button>
+        <Btn size="small" variant="outlined" onClick={() => setBig(true)} title="Open the studio in a large dedicated view">⤢ Large view</Btn>
       </Row>
       <Row sx={{ mb: 1 }}>
         {TABS.map((t) => (
-          <Button key={t.id} variant={tab === t.id ? 'contained' : 'outlined'} size="small" onClick={() => setTab(t.id)}>
+          <Btn key={t.id} variant={tab === t.id ? 'contained' : 'outlined'} size="small" onClick={() => setTab(t.id)}>
             {t.label}
-          </Button>
+          </Btn>
         ))}
       </Row>
       {status && (
@@ -210,18 +230,24 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       {tab === 'project' && (
         <Col>
           <Row>
-            <Button variant="contained" onClick={sync}>Sync to World (native tags)</Button>
-            <Button variant="outlined" onClick={() => download(`${state.langName || 'conlang'}.conlang.json`, JSON.stringify(state, null, 2), api)}>Export project JSON</Button>
-            <Button variant="outlined" onClick={() => fileRef.current?.click()}>Import project JSON</Button>
+            <Btn variant="contained" onClick={sync}>Sync to World (native tags)</Btn>
+            <Btn variant="outlined" onClick={() => download(`${state.langName || 'conlang'}.conlang.json`, JSON.stringify(state, null, 2), api)}>Export project JSON</Btn>
+            <Btn variant="outlined" onClick={() => fileRef.current?.click()}>Import project JSON</Btn>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
           </Row>
-          <Typography variant="subtitle2">Quick start</Typography>
+          <Typography variant="subtitle2">What's in each tab</Typography>
+          <Col>
+            {TABS.map((t) => (
+              <Box key={t.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
+                <Btn variant={tab === t.id ? 'contained' : 'outlined'} onClick={() => setTab(t.id)} sx={{ mb: 0.5 }}>{t.label}</Btn>
+                <Typography variant="body2" color="text.secondary">{TAB_FEATURES[t.id]}</Typography>
+              </Box>
+            ))}
+          </Col>
           <Typography variant="body2" color="text.secondary">
-            1. Sounds: pick phonemes and set syllable, harmony, tone, and stress rules. 2. Spelling: map each sound to its written form. 3. Lexicon: generate vocabulary, mark roots,
-            derive new words with affixes. 4. Grammar: word order, noun classes, affixes. 5. Translate: test English sentences. 6. Project: sync everything to Paracosm pages — the
-            language gets a hub page with Lexicon, Grammar, and Etymology children, tagged with native hashtags (#conlang #lexicon #grammar #etymology) so they appear in the
-            World's tag system, search, and filters. Tip: use the /ConLang Studio slash command to embed this studio full-width inside any page. The project auto-saves in this
-            browser.
+            The project auto-saves in this browser. Sync creates a hub page with Lexicon, Grammar, and Etymology children tagged with native hashtags (#conlang #lexicon
+            #grammar #etymology), so they appear in the World's tag system, search, and filters. Tip: use the /ConLang Studio slash command to embed this studio full-width
+            inside any page, or ⤢ Large view for a dedicated workspace.
           </Typography>
         </Col>
       )}
@@ -233,7 +259,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5 }}>
               {state.consonants.map((c) => (
                 <Row key={c}>
-                  <Button size="small" variant="outlined" onClick={() => update({ consonants: state.consonants.filter((x) => x !== c) })}>{c} ✕</Button>
+                  <Btn size="small" variant="outlined" onClick={() => update({ consonants: state.consonants.filter((x) => x !== c) })}>{c} ✕</Btn>
                   <TextField type="number" size="small" value={state.phonemeWeights[c] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
                     onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [c]: Number(e.target.value) } })} />
                 </Row>
@@ -241,7 +267,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </Box>
             <Row>
               <TextField size="small" label="Add consonant (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
-              <Button variant="contained" onClick={() => addPhoneme('consonants', newCons, setNewCons)}>Add</Button>
+              <Btn variant="contained" onClick={() => addPhoneme('consonants', newCons, setNewCons)}>Add</Btn>
             </Row>
           </Box>
           <Box>
@@ -249,7 +275,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5 }}>
               {state.vowels.map((v) => (
                 <Row key={v}>
-                  <Button size="small" variant="outlined" onClick={() => update({ vowels: state.vowels.filter((x) => x !== v) })}>{v} ✕</Button>
+                  <Btn size="small" variant="outlined" onClick={() => update({ vowels: state.vowels.filter((x) => x !== v) })}>{v} ✕</Btn>
                   <TextField type="number" size="small" value={state.phonemeWeights[v] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
                     onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [v]: Number(e.target.value) } })} />
                 </Row>
@@ -257,7 +283,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </Box>
             <Row>
               <TextField size="small" label="Add vowel (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
-              <Button variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Button>
+              <Btn variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Btn>
             </Row>
           </Box>
           <Box>
@@ -303,14 +329,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <TextField select size="small" value={pairB || state.vowels[0] || 'a'} onChange={(e) => setPairB(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
-            <Button variant="outlined" onClick={() => {
+            <Btn variant="outlined" onClick={() => {
               const a = pairA || state.vowels[0], b = pairB || state.vowels[0];
               if (a && b && !state.bannedPairs.some((p) => p[0] === a && p[1] === b)) update({ bannedPairs: [...state.bannedPairs, [a, b]] });
-            }}>Ban pair</Button>
+            }}>Ban pair</Btn>
           </Row>
           <Row>
             {state.bannedPairs.map(([a, b], i) => (
-              <Button key={i} size="small" variant="outlined" onClick={() => update({ bannedPairs: state.bannedPairs.filter((_, j) => j !== i) })}>{a}+{b} ✕</Button>
+              <Btn key={i} size="small" variant="outlined" onClick={() => update({ bannedPairs: state.bannedPairs.filter((_, j) => j !== i) })}>{a}+{b} ✕</Btn>
             ))}
           </Row>
           <Typography variant="subtitle2">Sound changes at vowel junctions (a + b → to)</Typography>
@@ -326,14 +352,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <TextField select size="small" value={chTo || state.vowels[0] || 'a'} onChange={(e) => setChTo(e.target.value)} SelectProps={{ native: true }} sx={{ width: 70 }}>
               {state.vowels.map((v) => <option key={v} value={v}>{v}</option>)}
             </TextField>
-            <Button variant="outlined" onClick={() => {
+            <Btn variant="outlined" onClick={() => {
               const a = chA || state.vowels[0], b = chB || state.vowels[0], to = chTo || state.vowels[0];
               if (a && b && to) update({ soundChanges: [...state.soundChanges, { a, b, to }] });
-            }}>Add change</Button>
+            }}>Add change</Btn>
           </Row>
           <Row>
             {state.soundChanges.map((c, i) => (
-              <Button key={i} size="small" variant="outlined" onClick={() => update({ soundChanges: state.soundChanges.filter((_, j) => j !== i) })}>{c.a}+{c.b}→{c.to} ✕</Button>
+              <Btn key={i} size="small" variant="outlined" onClick={() => update({ soundChanges: state.soundChanges.filter((_, j) => j !== i) })}>{c.a}+{c.b}→{c.to} ✕</Btn>
             ))}
           </Row>
           <Typography variant="subtitle2">Diacritics (chance % per token)</Typography>
@@ -411,23 +437,23 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </TextField>
             <TextField type="number" size="small" label="Vocab size" value={state.vocabSize} inputProps={{ min: 1, max: 2000 }} sx={{ width: 100 }}
               onChange={(e) => update({ vocabSize: Number(e.target.value) })} />
-            <Button variant="contained" onClick={() => update({ lexicon: generateEntries(state, state.vocabSize, state.lexicon) })}>Generate vocabulary</Button>
+            <Btn variant="contained" onClick={() => update({ lexicon: generateEntries(state, state.vocabSize, state.lexicon) })}>Generate vocabulary</Btn>
             <TextField select size="small" label="Base" value={state.numeralBase} onChange={(e) => update({ numeralBase: Number(e.target.value) })} SelectProps={{ native: true }}>
               {[[4, '4'], [5, '5'], [8, '8'], [10, '10'], [12, '12'], [20, '20']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
-            <Button variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Button>
-            <Button color="error" variant="outlined" onClick={() => update({ lexicon: [] })} disabled={!state.lexicon.length}>Clear dictionary</Button>
+            <Btn variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Btn>
+            <Btn color="error" variant="outlined" onClick={() => update({ lexicon: [] })} disabled={!state.lexicon.length}>Clear dictionary</Btn>
           </Row>
           <Row>
             <TextField size="small" label="Gloss" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 200 }} />
             <TextField select size="small" label="POS" value={pos} onChange={(e) => setPos(e.target.value)} SelectProps={{ native: true }} sx={{ minWidth: 120 }}>
               {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </TextField>
-            <Button variant="outlined" disabled={!gloss.trim()} onClick={() => {
+            <Btn variant="outlined" disabled={!gloss.trim()} onClick={() => {
               const entry: LexEntry = { id: `m${Date.now().toString(36)}`, seed: Math.floor(Math.random() * 100000), sylls: [], gloss: gloss.trim(), pos, origin: 'manual' };
               update({ lexicon: [...state.lexicon, entry] });
               setGloss('');
-            }}>Add manual word</Button>
+            }}>Add manual word</Btn>
           </Row>
           <Box sx={{ maxHeight: 380, overflowY: 'auto' }}>
             <Col>
@@ -438,8 +464,8 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Typography sx={{ fontWeight: 700, minWidth: 100 }}>{displayOrtho(state, e) || '—'}</Typography>
                     <Typography variant="body2" sx={{ fontStyle: 'italic' }}>/ {renderWord(state, e, 'ipa')} /</Typography>
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>
-                    <Button size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Button>
-                    <Button size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Button>
+                    <Btn size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Btn>
+                    <Btn size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Btn>
                     <TextField select size="small" value="" SelectProps={{ native: true }} sx={{ minWidth: 110 }}
                       onChange={(ev) => {
                         const affix = state.affixes.find((a) => a.id === ev.target.value);
@@ -452,7 +478,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                       <option value="">derive…</option>
                       {state.affixes.map((a) => <option key={a.id} value={a.id}>{a.type === 'prefix' ? a.form + '-' : '-' + a.form} ({a.gloss})</option>)}
                     </TextField>
-                    <Button size="small" color="error" onClick={() => update({ lexicon: state.lexicon.filter((x) => x.id !== e.id) })}>✕</Button>
+                    <Btn size="small" color="error" onClick={() => update({ lexicon: state.lexicon.filter((x) => x.id !== e.id) })}>✕</Btn>
                   </Row>
                   {editingId === e.id && (
                     <Col sx={{ mt: 0.5 }}>
@@ -475,12 +501,12 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                           update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, sylls, seed: x.seed + 1 } : x)) });
                         }} />
                       <Row>
-                        <Button size="small" variant="contained" onClick={saveEdit}>Save</Button>
-                        <Button size="small" onClick={() => setEditingId(null)}>Cancel</Button>
-                        <Button size="small" onClick={() => {
+                        <Btn size="small" variant="contained" onClick={saveEdit}>Save</Btn>
+                        <Btn size="small" onClick={() => setEditingId(null)}>Cancel</Btn>
+                        <Btn size="small" onClick={() => {
                           const others = state.lexicon.filter((x) => x.id !== e.id);
                           if (others.length) update({ lexicon: [...state.lexicon, combineEntries(state, e, others[0])] });
-                        }}>Compound with first other word</Button>
+                        }}>Compound with first other word</Btn>
                       </Row>
                     </Col>
                   )}
@@ -505,21 +531,21 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                 <option value="">Choose a word…</option>
                 {state.lexicon.map((e) => <option key={e.id} value={e.id}>{displayOrtho(state, e)} ({e.gloss})</option>)}
               </TextField>
-              <Button size="small" variant="outlined" disabled={!idiomWord || newIdiom.wordIds.includes(idiomWord)}
-                onClick={() => { setNewIdiom({ ...newIdiom, wordIds: [...newIdiom.wordIds, idiomWord] }); setIdiomWord(''); }}>Add word</Button>
-              <Button variant="contained" disabled={!newIdiom.title.trim() && !newIdiom.customForm.trim() && !newIdiom.wordIds.length}
+              <Btn size="small" variant="outlined" disabled={!idiomWord || newIdiom.wordIds.includes(idiomWord)}
+                onClick={() => { setNewIdiom({ ...newIdiom, wordIds: [...newIdiom.wordIds, idiomWord] }); setIdiomWord(''); }}>Add word</Btn>
+              <Btn variant="contained" disabled={!newIdiom.title.trim() && !newIdiom.customForm.trim() && !newIdiom.wordIds.length}
                 onClick={() => {
                   update({ idioms: [...state.idioms, { id: `i${Date.now().toString(36)}`, title: newIdiom.title, customForm: newIdiom.customForm, literal: newIdiom.literal, meaning: newIdiom.meaning, example: newIdiom.example, wordIds: newIdiom.wordIds }] });
                   setNewIdiom({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] });
-                }}>Add idiom</Button>
+                }}>Add idiom</Btn>
             </Row>
             <Row>
               {newIdiom.wordIds.map((id) => {
                 const w = state.lexicon.find((x) => x.id === id);
                 return (
-                  <Button key={id} size="small" variant="outlined" onClick={() => setNewIdiom({ ...newIdiom, wordIds: newIdiom.wordIds.filter((x) => x !== id) })}>
+                  <Btn key={id} size="small" variant="outlined" onClick={() => setNewIdiom({ ...newIdiom, wordIds: newIdiom.wordIds.filter((x) => x !== id) })}>
                     {w ? displayOrtho(state, w) : id} ✕
-                  </Button>
+                  </Btn>
                 );
               })}
             </Row>
@@ -532,7 +558,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   <Row>
                     <Typography sx={{ fontWeight: 700 }}>{form || i.title || 'Untitled'}</Typography>
                     {i.title && <Typography variant="body2">— {i.title}</Typography>}
-                    <Button size="small" color="error" onClick={() => update({ idioms: state.idioms.filter((x) => x.id !== i.id) })}>✕</Button>
+                    <Btn size="small" color="error" onClick={() => update({ idioms: state.idioms.filter((x) => x.id !== i.id) })}>✕</Btn>
                   </Row>
                   {i.literal && <Typography variant="body2">literally "{i.literal}"</Typography>}
                   {i.meaning && <Typography variant="body2">means {i.meaning}</Typography>}
@@ -549,19 +575,19 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           <Typography variant="subtitle2">Word categories</Typography>
           <Row>
             {state.categories.map((c) => (
-              <Button key={c} size="small" variant="outlined" onClick={() => update({ categories: state.categories.filter((x) => x !== c) })}>{c} ✕</Button>
+              <Btn key={c} size="small" variant="outlined" onClick={() => update({ categories: state.categories.filter((x) => x !== c) })}>{c} ✕</Btn>
             ))}
             <TextField size="small" label="Add category" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-            <Button variant="outlined" disabled={!newCat.trim()} onClick={() => { update({ categories: [...state.categories, newCat.trim()] }); setNewCat(''); }}>Add</Button>
+            <Btn variant="outlined" disabled={!newCat.trim()} onClick={() => { update({ categories: [...state.categories, newCat.trim()] }); setNewCat(''); }}>Add</Btn>
           </Row>
           <Typography variant="subtitle2">Sentence word order (◀ ▶ to reorder)</Typography>
           <Row>
             {state.wordOrder.map((w, i) => (
               <Row key={i}>
-                <Button size="small" variant="outlined" disabled={i === 0} onClick={() => { const o = [...state.wordOrder]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; update({ wordOrder: o }); }}>◀</Button>
+                <Btn size="small" variant="outlined" disabled={i === 0} onClick={() => { const o = [...state.wordOrder]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; update({ wordOrder: o }); }}>◀</Btn>
                 <Typography sx={{ fontWeight: 700 }}>{w.role ? `${w.role} (${w.cat})` : w.cat}</Typography>
-                <Button size="small" variant="outlined" disabled={i === state.wordOrder.length - 1} onClick={() => { const o = [...state.wordOrder]; [o[i + 1], o[i]] = [o[i], o[i + 1]]; update({ wordOrder: o }); }}>▶</Button>
-                <Button size="small" color="error" onClick={() => update({ wordOrder: state.wordOrder.filter((_, j) => j !== i) })}>✕</Button>
+                <Btn size="small" variant="outlined" disabled={i === state.wordOrder.length - 1} onClick={() => { const o = [...state.wordOrder]; [o[i + 1], o[i]] = [o[i], o[i + 1]]; update({ wordOrder: o }); }}>▶</Btn>
+                <Btn size="small" color="error" onClick={() => update({ wordOrder: state.wordOrder.filter((_, j) => j !== i) })}>✕</Btn>
               </Row>
             ))}
             <TextField select size="small" value={newSlot.cat} onChange={(e) => setNewSlot({ ...newSlot, cat: e.target.value })} SelectProps={{ native: true }}>
@@ -570,7 +596,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <TextField select size="small" value={newSlot.role} onChange={(e) => setNewSlot({ ...newSlot, role: e.target.value })} SelectProps={{ native: true }} sx={{ width: 70 }}>
               <option value="">—</option><option value="S">S</option><option value="V">V</option><option value="O">O</option>
             </TextField>
-            <Button variant="outlined" onClick={() => { update({ wordOrder: [...state.wordOrder, newSlot] }); setNewSlot({ cat: 'Noun', role: '' }); }}>Add slot</Button>
+            <Btn variant="outlined" onClick={() => { update({ wordOrder: [...state.wordOrder, newSlot] }); setNewSlot({ cat: 'Noun', role: '' }); }}>Add slot</Btn>
           </Row>
           <Typography variant="subtitle2">Noun classes (gender / animacy)</Typography>
           <Col>
@@ -578,7 +604,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               <Row key={c.id}>
                 <Typography sx={{ fontWeight: 700 }}>{c.name}</Typography>
                 <Typography variant="body2">— {c.kind}{c.marker ? ` · marker ${c.marker}` : ''}</Typography>
-                <Button size="small" color="error" onClick={() => update({ nounClasses: state.nounClasses.filter((x) => x.id !== c.id) })}>✕</Button>
+                <Btn size="small" color="error" onClick={() => update({ nounClasses: state.nounClasses.filter((x) => x.id !== c.id) })}>✕</Btn>
               </Row>
             ))}
           </Col>
@@ -588,7 +614,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {['Gender', 'Animate', 'Other'].map((k) => <option key={k} value={k}>{k}</option>)}
             </TextField>
             <TextField size="small" label="Marker" value={newClass.marker} onChange={(e) => setNewClass({ ...newClass, marker: e.target.value })} sx={{ width: 90 }} />
-            <Button variant="outlined" disabled={!newClass.name.trim()} onClick={() => { update({ nounClasses: [...state.nounClasses, { id: `c${Date.now().toString(36)}`, ...newClass }] }); setNewClass({ name: '', kind: 'Gender', marker: '' }); }}>Add class</Button>
+            <Btn variant="outlined" disabled={!newClass.name.trim()} onClick={() => { update({ nounClasses: [...state.nounClasses, { id: `c${Date.now().toString(36)}`, ...newClass }] }); setNewClass({ name: '', kind: 'Gender', marker: '' }); }}>Add class</Btn>
           </Row>
           <Typography variant="subtitle2">Derivational affixes</Typography>
           <Col>
@@ -596,7 +622,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               <Row key={a.id}>
                 <Typography sx={{ fontWeight: 700 }}>{a.type === 'prefix' ? a.form + '-' : '-' + a.form}</Typography>
                 <Typography variant="body2">— {a.meaning || a.gloss} {a.target && a.target !== 'Any' ? `· applies to ${a.target}` : ''}</Typography>
-                <Button size="small" color="error" onClick={() => update({ affixes: state.affixes.filter((x) => x.id !== a.id) })}>✕</Button>
+                <Btn size="small" color="error" onClick={() => update({ affixes: state.affixes.filter((x) => x.id !== a.id) })}>✕</Btn>
               </Row>
             ))}
           </Col>
@@ -610,10 +636,10 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <TextField select size="small" label="Applies to" value={newAffix.target} onChange={(e) => setNewAffix({ ...newAffix, target: e.target.value })} SelectProps={{ native: true }}>
               {['Any', ...state.categories].map((c) => <option key={c} value={c}>{c}</option>)}
             </TextField>
-            <Button variant="contained" disabled={!newAffix.form?.trim()} onClick={() => {
+            <Btn variant="contained" disabled={!newAffix.form?.trim()} onClick={() => {
               update({ affixes: [...state.affixes, { id: `a${Date.now().toString(36)}`, type: newAffix.type!, form: newAffix.form!.trim(), gloss: newAffix.gloss || '', target: newAffix.target || 'Any', meaning: newAffix.meaning || '' }] });
               setNewAffix({ type: 'suffix', form: '', gloss: '', target: 'Any', meaning: '' });
-            }}>Add affix</Button>
+            }}>Add affix</Btn>
           </Row>
         </Col>
       )}
@@ -654,9 +680,9 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         <Col>
           <TextField multiline minRows={3} fullWidth label="Type in English" value={transText} onChange={(e) => setTransText(e.target.value)} placeholder="e.g. I love water and fire" />
           <Row>
-            <Button variant="contained" disabled={!transText.trim()} onClick={doTranslate}>Translate</Button>
-            <Button variant="outlined" onClick={() => setTransText('I love water and fire')}>Try an example</Button>
-            <Button variant="outlined" onClick={() => { setTransText(''); setTransResult(null); }}>Clear</Button>
+            <Btn variant="contained" disabled={!transText.trim()} onClick={doTranslate}>Translate</Btn>
+            <Btn variant="outlined" onClick={() => setTransText('I love water and fire')}>Try an example</Btn>
+            <Btn variant="outlined" onClick={() => { setTransText(''); setTransResult(null); }}>Clear</Btn>
           </Row>
           <Check label="Apply my sentence word order (Grammar)" checked={useOrder} onChange={setUseOrder} />
           <Check label="Auto-create unknown words (adds them to the dictionary)" checked={autoCreate} onChange={setAutoCreate} />
@@ -668,7 +694,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {showIpa && <Typography variant="body2" sx={{ fontStyle: 'italic' }}>{transIpa}</Typography>}
               {unknownCount > 0 && <Typography variant="body2" color="warning.main">{unknownCount} word{unknownCount > 1 ? 's' : ''} not found — shown in [brackets].</Typography>}
               <Row sx={{ mt: 1 }}>
-                <Button size="small" variant="outlined" onClick={() => { void navigator.clipboard?.writeText(transOrtho); }}>Copy</Button>
+                <Btn size="small" variant="outlined" onClick={() => { void navigator.clipboard?.writeText(transOrtho); }}>Copy</Btn>
                 <Typography variant="body2" color="text.secondary">Word-by-word: {transItems.map((t) => `${t.original}→${t.entry ? displayOrtho(state, t.entry) : '?'}`).join('  ')}</Typography>
               </Row>
             </Box>
@@ -690,7 +716,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       >
         <Row sx={{ p: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Typography variant="subtitle1" sx={{ flex: 1 }}>ConLang Studio — {state.langName || 'Untitled language'}</Typography>
-          <Button size="small" variant="outlined" onClick={() => setBig(false)}>✕ Close</Button>
+          <Btn size="small" variant="outlined" onClick={() => setBig(false)}>✕ Close</Btn>
         </Row>
         {body}
       </Box>

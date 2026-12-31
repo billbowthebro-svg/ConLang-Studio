@@ -125,7 +125,13 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [lexFilter, setLexFilter] = React.useState<'all' | 'roots' | 'idioms'>('all');
   const [newIdiom, setNewIdiom] = React.useState({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
   const [idiomWord, setIdiomWord] = React.useState('');
-  const [big, setBig] = React.useState(false);
+  const [big, setBigRaw] = React.useState(() => {
+    try { return localStorage.getItem(SAVE_KEY + ':big') === '1'; } catch { return false; }
+  });
+  const setBig = (v: boolean) => {
+    setBigRaw(v);
+    try { localStorage.setItem(SAVE_KEY + ':big', v ? '1' : '0'); } catch { /* storage unavailable */ }
+  };
   const [newCat, setNewCat] = React.useState('');
   const [newClass, setNewClass] = React.useState({ name: '', kind: 'Gender', marker: '' });
   const [newSlot, setNewSlot] = React.useState({ cat: 'Noun', role: '' });
@@ -711,7 +717,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       onClick={() => setBig(false)}
     >
       <Box
-        sx={{ bgcolor: 'background.paper', color: 'text.primary', width: 'min(1100px, 95vw)', maxHeight: '90vh', overflowY: 'auto', borderRadius: 2, boxShadow: 24 }}
+        sx={{ bgcolor: 'background.paper', color: 'text.primary', width: 1100, height: 760, maxWidth: '95vw', maxHeight: '92vh', overflowY: 'auto', borderRadius: 2, boxShadow: 24 }}
         onClick={(e) => e.stopPropagation()}
       >
         <Row sx={{ p: 1, borderBottom: '1px solid', borderColor: 'divider' }}>

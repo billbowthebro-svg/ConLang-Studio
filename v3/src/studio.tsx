@@ -3,7 +3,9 @@ import { Box, Button, IconButton, TextField, Typography } from '@mui/material';
 import type { PluginToolRenderProps } from '@paracosm/plugin';
 import {
   CONCEPTS,
+  DEFAULT_CONS,
   DEFAULT_STATE,
+  DEFAULT_VOWELS,
   DIACRITICS,
   TONES,
   applyWordOrder,
@@ -192,6 +194,18 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const transIpa = transItems.map((t) => (t.entry ? renderWord(state, t.entry, 'ipa') : `[${t.original}]`)).join(' ');
   const unknownCount = transItems.filter((t) => !t.entry).length;
 
+  const allCons = [...DEFAULT_CONS, ...state.consonants.filter((c) => !DEFAULT_CONS.includes(c))];
+  const allVowels = [...DEFAULT_VOWELS, ...state.vowels.filter((v) => !DEFAULT_VOWELS.includes(v))];
+
+  const togglePhoneme = (kind: 'consonants' | 'vowels', ph: string) => {
+    const has = state[kind].includes(ph);
+    const next = has ? state[kind].filter((x) => x !== ph) : [...state[kind], ph];
+    const positions = kind === 'consonants'
+      ? { initial: has ? state.positions.initial.filter((x) => x !== ph) : [...state.positions.initial, ph], medial: has ? state.positions.medial.filter((x) => x !== ph) : [...state.positions.medial, ph], final: has ? state.positions.final.filter((x) => x !== ph) : [...state.positions.final, ph] }
+      : state.positions;
+    update({ [kind]: next, positions } as Partial<ConlangState>);
+  };
+
   const addPhoneme = (kind: 'consonants' | 'vowels', value: string, setValue: (v: string) => void) => {
     const v = value.trim();
     if (!v || state[kind].includes(v)) return;
@@ -261,34 +275,44 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       {tab === 'sounds' && (
         <Col>
           <Box>
-            <Typography variant="subtitle2">Consonants (click ✕ to remove; set frequency weight, 0 = never)</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 220, overflowY: 'auto' }}>
-              {state.consonants.map((c) => (
-                <Row key={c}>
-                  <Btn size="small" variant="outlined" onClick={() => update({ consonants: state.consonants.filter((x) => x !== c) })}>{c} ✕</Btn>
-                  <TextField type="number" size="small" value={state.phonemeWeights[c] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
-                    onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [c]: Number(e.target.value) } })} />
-                </Row>
-              ))}
+            <Typography variant="subtitle2">Consonants — the full IPA chart; click a symbol to include or exclude it</Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
+              {allCons.map((c) => {
+                const on = state.consonants.includes(c);
+                return (
+                  <Row key={c}>
+                    <Btn variant={on ? 'contained' : 'outlined'} onClick={() => togglePhoneme('consonants', c)}>{c}</Btn>
+                    {on && (
+                      <TextField type="number" size="small" value={state.phonemeWeights[c] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
+                        onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [c]: Number(e.target.value) } })} />
+                    )}
+                  </Row>
+                );
+              })}
             </Box>
             <Row>
-              <TextField size="small" label="Add consonant (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
+              <TextField size="small" label="Add custom symbol (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('consonants', newCons, setNewCons)}>Add</Btn>
             </Row>
           </Box>
           <Box>
-            <Typography variant="subtitle2">Vowels</Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 220, overflowY: 'auto' }}>
-              {state.vowels.map((v) => (
-                <Row key={v}>
-                  <Btn size="small" variant="outlined" onClick={() => update({ vowels: state.vowels.filter((x) => x !== v) })}>{v} ✕</Btn>
-                  <TextField type="number" size="small" value={state.phonemeWeights[v] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
-                    onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [v]: Number(e.target.value) } })} />
-                </Row>
-              ))}
+            <Typography variant="subtitle2">Vowels — the full IPA vowel chart; click to include or exclude</Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 0.5, my: 0.5, maxHeight: 260, overflowY: 'auto' }}>
+              {allVowels.map((v) => {
+                const on = state.vowels.includes(v);
+                return (
+                  <Row key={v}>
+                    <Btn variant={on ? 'contained' : 'outlined'} onClick={() => togglePhoneme('vowels', v)}>{v}</Btn>
+                    {on && (
+                      <TextField type="number" size="small" value={state.phonemeWeights[v] ?? 50} inputProps={{ min: 0, max: 100 }} sx={{ width: 70 }}
+                        onChange={(e) => update({ phonemeWeights: { ...state.phonemeWeights, [v]: Number(e.target.value) } })} />
+                    )}
+                  </Row>
+                );
+              })}
             </Box>
             <Row>
-              <TextField size="small" label="Add vowel (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
+              <TextField size="small" label="Add custom symbol (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Btn>
             </Row>
           </Box>

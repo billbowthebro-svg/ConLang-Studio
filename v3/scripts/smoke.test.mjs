@@ -66,8 +66,9 @@ test('the compiled plugin registers studio UI and sync paths', () => {
   const r = api.registrations;
   assert.equal(r.tools.length, 1);
   assert.equal(r.tools[0].id, 'conlang-studio');
-  assert.ok(r.tools[0].render.includes('__CONLANG_SYNC__'), 'launcher render carries the sync endpoint');
-  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio', 'conlang-studio-import']);
+  assert.ok(r.tools[0].render.includes('__CONLANG_SYNC__'), 'panel render carries the sync endpoint');
+  assert.ok(r.tools[0].render.includes('Sync to World'), 'panel tool hosts the full studio inline');
+  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio-import']);
   assert.equal(r.slashCommands[0].label, 'ConLang Studio');
   assert.equal(r.keybindings[0].shortcut, 'Ctrl+Alt+S');
   assert.equal(r.keybindings[0].allowInEditor, true);
@@ -101,6 +102,16 @@ test('the project importer syncs pages from a raw project file', () => {
   const importer = api.registrations.importers.find((i) => typeof i.cb === 'function');
   importer.cb(JSON.stringify(PROJECT));
   assert.equal(api.savedPages.length, 4);
+});
+
+test('slash command and keybinding point to the left panel (host forbids openDialog outside import/export)', () => {
+  const api = mockApi();
+  initialize(api);
+  api.registrations.slashCommands[0].callback({ userId: 'u1' });
+  api.registrations.keybindings[0].callback({ userId: 'u1' });
+  const hints = api.notifications.filter((n) => n.severity === 'info' && n.message.includes('left panel'));
+  assert.equal(hints.length, 2);
+  assert.ok(!api.registrations.opened, 'no dialog is opened from slash/keybinding callbacks');
 });
 
 test('the open-in-studio importer opens its dialog from the callback with the file text', () => {

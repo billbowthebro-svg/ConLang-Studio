@@ -8,8 +8,7 @@ import {
   type ConlangState,
   type HashtagShape,
 } from './shared/conlang';
-import studio from './studio.tsx?dialog';
-import launcher from './launcher.tsx?dialog';
+import panel from './panel.tsx?dialog';
 import importDialog from './import-dialog.tsx?dialog';
 
 interface TreeNode {
@@ -151,9 +150,8 @@ export default function initialize(api: PluginAPI) {
   );
 
   reg('registerTool', () =>
-    api.registerTool({ id: 'conlang-studio', label: 'ConLang Studio', icon: 'plugin:conlang-studio:conlang', render: inject(launcher) }),
+    api.registerTool({ id: 'conlang-studio', label: 'ConLang Studio', icon: 'plugin:conlang-studio:conlang', render: inject(panel) }),
   );
-  reg('registerDialog conlang-studio', () => api.registerDialog('conlang-studio', inject(studio)));
   reg('registerDialog conlang-studio-import', () => api.registerDialog('conlang-studio-import', importDialog));
 
   reg('registerImporter sync', () =>
@@ -169,19 +167,24 @@ export default function initialize(api: PluginAPI) {
     })),
   );
 
-  const openStudio = guard('openStudio', () => api.openDialog('conlang-studio'));
+  // This host only allows openDialog from import/export callbacks, so the
+  // slash command and keybinding cannot open a dialog; they point to the
+  // left-panel studio, which hosts the full UI inline.
+  const pointToPanel = guard('pointToPanel', () =>
+    api.notify({ severity: 'info', message: 'ConLang Studio is in the left panel — click the "ConLang Studio" entry.' }),
+  );
   reg('registerSlashCommand', () =>
-    api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Open the ConLang Studio window' }, openStudio),
+    api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Show how to open the ConLang Studio' }, pointToPanel),
   );
   reg('registerKeybinding', () =>
-    api.registerKeybinding({ id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true }, openStudio),
+    api.registerKeybinding({ id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true }, pointToPanel),
   );
 
   if (failures.length) {
     api.notify({ severity: 'error', message: `ConLang Studio: failed registrations — ${failures.join(' | ')}` });
     api.logger.error('ConLang Studio loaded with failures', failures);
   } else {
-    api.notify({ severity: 'success', message: 'ConLang Studio loaded. Open it from the left panel, /ConLang Studio, or Ctrl+Alt+S.' });
-    api.logger.info('ConLang Studio ready: left panel, /ConLang Studio, or Ctrl+Alt+S.');
+    api.notify({ severity: 'success', message: 'ConLang Studio loaded — open it from the left panel.' });
+    api.logger.info('ConLang Studio ready: left panel entry hosts the studio inline.');
   }
 }

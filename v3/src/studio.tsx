@@ -5,7 +5,6 @@ import {
   Button,
   Checkbox,
   Dialog,
-  DialogActions,
   DialogContent,
   DialogTitle,
   FormControlLabel,
@@ -61,8 +60,8 @@ function speakIpa(ipa: string) {
   synth.speak(u);
 }
 
-/** The full ConLang Studio, rendered inside a host dialog so it inherits the Paracosm theme. */
-export default function Studio({ api, onClose }: PluginToolRenderProps) {
+/** The studio body, shared by the fullscreen dialog and the left-panel tool. */
+export function StudioBody({ api }: PluginToolRenderProps) {
   const [state, setState] = React.useState<ConlangState>(loadInitial);
   const [tab, setTab] = React.useState<Tab>('lexicon');
   const [status, setStatus] = React.useState<{ severity: 'success' | 'error' | 'info'; message: string } | null>(null);
@@ -117,7 +116,7 @@ export default function Studio({ api, onClose }: PluginToolRenderProps) {
   const phonemes = [...state.vowels, ...state.consonants];
 
   return (
-    <Dialog open fullWidth maxWidth="lg" onClose={onClose}>
+    <Box>
       <DialogTitle>
         <Stack direction="row" spacing={2} alignItems="center">
           <TextField
@@ -132,7 +131,7 @@ export default function Studio({ api, onClose }: PluginToolRenderProps) {
           </Typography>
         </Stack>
       </DialogTitle>
-      <DialogContent dividers>
+      <Box sx={{ mt: 1 }}>
         <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 1 }}>
           {TABS.map((t) => (
             <Button key={t.id} variant={tab === t.id ? 'contained' : 'outlined'} size="small" onClick={() => setTab(t.id)}>
@@ -378,10 +377,16 @@ export default function Studio({ api, onClose }: PluginToolRenderProps) {
             </Typography>
           </Stack>
         )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close studio</Button>
-      </DialogActions>
+      </Box>
+    </Box>
+  );
+}
+
+/** Fullscreen dialog wrapper (used where the host allows openDialog). */
+export default function Studio(props: PluginToolRenderProps) {
+  return (
+    <Dialog open fullWidth maxWidth="lg" onClose={props.onClose}>
+      <StudioBody {...props} />
     </Dialog>
   );
 }

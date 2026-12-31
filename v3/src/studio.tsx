@@ -62,20 +62,21 @@ const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) =>
 // The host remounts plugin UI on polling renders, which resets DOM scroll.
 // ScrollBox persists scrollTop per area so menus don't snap back to the top.
 const ScrollBox = (props: Record<string, unknown> & { scrollKey: string; children?: React.ReactNode }) => {
+  const { scrollKey, ...rest } = props;
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(SAVE_KEY + ':scroll:' + props.scrollKey) || 0);
+      const saved = Number(localStorage.getItem(SAVE_KEY + ':scroll:' + scrollKey) || 0);
       if (ref.current && saved > 0) ref.current.scrollTop = saved;
     } catch { /* storage unavailable */ }
-  }, [props.scrollKey]);
+  }, [scrollKey]);
   return (
     <Box
       ref={ref}
-      {...props}
+      {...rest}
       onScroll={(e: React.UIEvent<HTMLDivElement>) => {
-        try { localStorage.setItem(SAVE_KEY + ':scroll:' + props.scrollKey, String(e.currentTarget.scrollTop)); } catch { /* ignore */ }
-        if (typeof props.onScroll === 'function') (props.onScroll as (e: unknown) => void)(e);
+        try { localStorage.setItem(SAVE_KEY + ':scroll:' + scrollKey, String(e.currentTarget.scrollTop)); } catch { /* ignore */ }
+        if (typeof rest.onScroll === 'function') (rest.onScroll as (e: unknown) => void)(e);
       }}
     />
   );

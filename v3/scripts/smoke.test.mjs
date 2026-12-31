@@ -156,3 +156,25 @@ test('every studio tab renders without throwing (bug net)', async () => {
   }
   delete globalThis.localStorage;
 });
+
+test('engine stress: generate/derive/compound/numerals/translate/page-build never throw', async () => {
+  const { build } = await import('esbuild');
+  await build({ entryPoints: ['src/shared/conlang.ts'], bundle: true, format: 'esm', outfile: 'node_modules/.cache/conlang-test.mjs', logLevel: 'error' });
+  const C = await import('../node_modules/.cache/conlang-test.mjs');
+  const s = { ...C.DEFAULT_STATE };
+  assert.ok(s.consonants.length >= 60 && s.vowels.length >= 20, 'full IPA inventory present');
+  let lex = C.generateEntries(s, 50, []);
+  lex = [...lex, ...C.makeNumeralEntries(s)];
+  const d = C.deriveEntry(s, lex[0], s.affixes[0]);
+  assert.ok(d && d.origin === 'derived');
+  assert.equal(C.combineEntries(s, lex[0], lex[1]).origin, 'compound');
+  const t = C.translateText(s, 'I love water and unknownthing', true);
+  assert.equal(t.tokens.length, 5);
+  assert.ok(t.tokens.some((x) => x.created));
+  assert.equal(C.applyWordOrder(s, t.tokens).length, 5);
+  for (const e of lex) { C.renderWord(s, e, 'ipa'); C.displayOrtho(s, e); }
+  assert.ok(C.syllabify(C.tokenizeIPA(s, 't͡ʃa')).length >= 1);
+  const pages = C.buildConlangPages({ ...s, lexicon: lex, idioms: [{ id: 'i1', title: 'x', wordIds: [lex[0].id] }] }, { tag: 'conlang' });
+  assert.equal(C.conlangPageTree(pages).length, 1);
+  assert.equal(pages.length, 4);
+});

@@ -9,6 +9,7 @@ import {
   type HashtagShape,
 } from './shared/conlang';
 import panel from './panel.tsx?dialog';
+import studioElement from './studio-element.tsx?dialog';
 import importDialog from './import-dialog.tsx?dialog';
 
 interface TreeNode {
@@ -167,17 +168,33 @@ export default function initialize(api: PluginAPI) {
     })),
   );
 
-  // This host only allows openDialog from import/export callbacks, so the
-  // slash command and keybinding cannot open a dialog; they point to the
-  // left-panel studio, which hosts the full UI inline.
-  const pointToPanel = guard('pointToPanel', () =>
-    api.notify({ severity: 'info', message: 'ConLang Studio is in the left panel — click the "ConLang Studio" entry.' }),
+  reg('registerComponent', () =>
+    api.registerComponent({ subtype: 'conlang-studio:studio', render: inject(studioElement) }),
   );
+
+  // This host only allows openDialog from import/export callbacks, so the
+  // slash command embeds the studio as a full-width page block instead of
+  // opening a dialog; the keybinding points to the available entries.
   reg('registerSlashCommand', () =>
-    api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Show how to open the ConLang Studio' }, pointToPanel),
+    api.registerSlashCommand({
+      id: 'open',
+      label: 'ConLang Studio',
+      description: 'Embed the ConLang Studio full-width in this page',
+      element: {
+        type: 'custom-block-text',
+        subtype: 'conlang-studio:studio',
+        html: '<div>ConLang Studio</div>',
+        children: [{ text: ' ' }],
+      },
+    }),
   );
   reg('registerKeybinding', () =>
-    api.registerKeybinding({ id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true }, pointToPanel),
+    api.registerKeybinding(
+      { id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true },
+      guard('pointToEntries', () =>
+        api.notify({ severity: 'info', message: 'ConLang Studio: use the left-panel entry, or type /ConLang Studio to embed it in this page.' }),
+      ),
+    ),
   );
 
   if (failures.length) {

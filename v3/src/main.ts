@@ -100,8 +100,31 @@ function syncProject(api: PluginAPI, project: ConlangState) {
 
 /** The host injects the API. All imports from @paracosm/plugin are type-only. */
 export default function initialize(api: PluginAPI) {
+  // Surface exactly which registration or callback the host rejects: collect
+  // failures instead of letting one throw kill the whole load, then notify.
+  const failures: string[] = [];
+  const reg = (name: string, fn: () => void) => {
+    try {
+      fn();
+    } catch (err) {
+      failures.push(`${name}: ${String(err)}`);
+      api.logger.error(`registration failed: ${name}`, err);
+    }
+  };
+  const guard = <A extends unknown[], R>(name: string, fn: (...args: A) => R): ((...args: A) => R | undefined) =>
+    (...args: A) => {
+      try {
+        return fn(...args);
+      } catch (err) {
+        failures.push(`${name}: ${String(err)}`);
+        api.logger.error(`callback failed: ${name}`, err);
+        api.notify({ severity: 'error', message: `ConLang Studio: ${name} failed: ${String(err)}` });
+        return undefined;
+      }
+    };
+
   let endpoint: { url: string; token: string } | null = null;
-  try {
+  reg('registerWebhookHandler', () => {
     endpoint = api.registerWebhookHandler(
       'sync',
       {
@@ -110,39 +133,55 @@ export default function initialize(api: PluginAPI) {
         required: ['project'],
         properties: { project: { type: 'object' } },
       },
-      (request) => syncProject(api, (request.body as { project: ConlangState }).project),
+      guard('webhook sync', (request: { body: unknown }) => syncProject(api, (request.body as { project: ConlangState }).project)),
     );
-  } catch (err) {
-    api.logger.warn('Webhook sync unavailable; use the project importer instead: ' + String(err));
-  }
+  });
 
   // Make the sync endpoint available to the browser studio renderers.
   const syncLiteral = JSON.stringify(endpoint);
   const inject = (source: string) =>
     source.replace('function(props) {', `function(props) { globalThis.__CONLANG_SYNC__ = ${syncLiteral};`);
 
-  api.registerIcon({
-    id: 'conlang',
-    name: 'ConLang',
-    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1 4v5.6l4.2 2.4-.9 1.6L11 13.7V7h2z"/></svg>',
-  });
+  reg('registerIcon', () =>
+    api.registerIcon({
+      id: 'conlang',
+      name: 'ConLang',
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm1 4v5.6l4.2 2.4-.9 1.6L11 13.7V7h2z"/></svg>',
+    }),
+  );
 
-  api.registerTool({ id: 'conlang-studio', label: 'ConLang Studio', icon: 'plugin:conlang-studio:conlang', render: inject(launcher) });
-  api.registerDialog('conlang-studio', inject(studio));
-  api.registerDialog('conlang-studio-import', importDialog);
+  reg('registerTool', () =>
+    api.registerTool({ id: 'conlang-studio', label: 'ConLang Studio', icon: 'plugin:conlang-studio:conlang', render: inject(launcher) }),
+  );
+  reg('registerDialog conlang-studio', () => api.registerDialog('conlang-studio', inject(studio)));
+  reg('registerDialog conlang-studio-import', () => api.registerDialog('conlang-studio-import', importDialog));
 
-  api.registerImporter(['json'], 'ConLang Studio sync (create pages with native tags)', (fileData) => {
-    syncProject(api, parseProject(fileData));
-  });
+  reg('registerImporter sync', () =>
+    api.registerImporter(['json'], 'ConLang Studio sync (create pages with native tags)', guard('importer sync', (fileData: string) => {
+      syncProject(api, parseProject(fileData));
+    })),
+  );
   // This host opens import dialogs from the importer callback itself
   // (the dialogId form is rejected), so call openDialog here.
-  api.registerImporter(['json'], 'ConLang Studio project (open in studio)', (fileData) => {
-    api.openDialog('conlang-studio-import', { fileData });
-  });
+  reg('registerImporter open-in-studio', () =>
+    api.registerImporter(['json'], 'ConLang Studio project (open in studio)', guard('importer open-in-studio', (fileData: string) => {
+      api.openDialog('conlang-studio-import', { fileData });
+    })),
+  );
 
-  const openStudio = () => api.openDialog('conlang-studio');
-  api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Open the ConLang Studio window' }, openStudio);
-  api.registerKeybinding({ id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true }, openStudio);
+  const openStudio = guard('openStudio', () => api.openDialog('conlang-studio'));
+  reg('registerSlashCommand', () =>
+    api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Open the ConLang Studio window' }, openStudio),
+  );
+  reg('registerKeybinding', () =>
+    api.registerKeybinding({ id: 'open', label: 'Open ConLang Studio', shortcut: 'Ctrl+Alt+S', allowInEditor: true }, openStudio),
+  );
 
-  api.logger.info('ConLang Studio ready: open it from the left panel, the /ConLang Studio command, or Ctrl+Alt+S.');
+  if (failures.length) {
+    api.notify({ severity: 'error', message: `ConLang Studio: failed registrations — ${failures.join(' | ')}` });
+    api.logger.error('ConLang Studio loaded with failures', failures);
+  } else {
+    api.notify({ severity: 'success', message: 'ConLang Studio loaded. Open it from the left panel, /ConLang Studio, or Ctrl+Alt+S.' });
+    api.logger.info('ConLang Studio ready: left panel, /ConLang Studio, or Ctrl+Alt+S.');
+  }
 }

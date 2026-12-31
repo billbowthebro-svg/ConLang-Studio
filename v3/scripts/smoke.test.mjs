@@ -92,8 +92,7 @@ test('the sync webhook builds Lexicon/Grammar/Etymology pages with native hashta
   assert.ok(names.some((n) => n.includes('Etymology')));
   assert.ok(result.tags.includes('conlang'), `expected native conlang tag, got ${result.tags}`);
   assert.ok(result.tags.includes('lexicon'));
-  assert.equal(api.notifications.length, 1);
-  assert.equal(api.notifications[0].severity, 'success');
+  assert.ok(api.notifications.some((n) => n.severity === 'success' && n.message.includes('synced 4 pages')));
 });
 
 test('the project importer syncs pages from a raw project file', () => {

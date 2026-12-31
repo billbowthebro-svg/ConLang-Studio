@@ -103,7 +103,9 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [chB, setChB] = React.useState('');
   const [chTo, setChTo] = React.useState('');
   const [lexFilter, setLexFilter] = React.useState<'all' | 'roots' | 'idioms'>('all');
-  const [newIdiom, setNewIdiom] = React.useState({ title: '', customForm: '', literal: '', meaning: '', example: '' });
+  const [newIdiom, setNewIdiom] = React.useState({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
+  const [idiomWord, setIdiomWord] = React.useState('');
+  const [big, setBig] = React.useState(false);
   const [newCat, setNewCat] = React.useState('');
   const [newClass, setNewClass] = React.useState({ name: '', kind: 'Gender', marker: '' });
   const [newSlot, setNewSlot] = React.useState({ cat: 'Noun', role: '' });
@@ -183,13 +185,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     setEditingId(null);
   };
 
-  return (
+  const body = (
     <Box sx={{ p: 1 }}>
       <Row sx={{ mb: 1 }}>
         <TextField size="small" label="Language name" value={state.langName} onChange={(e) => update({ langName: e.target.value })} sx={{ minWidth: 200 }} />
         <Typography variant="body2" color="text.secondary">
           {state.lexicon.length} words · {state.consonants.length} consonants · {state.vowels.length} vowels · {state.affixes.length} affixes
         </Typography>
+        <Button size="small" variant="outlined" onClick={() => setBig(true)} title="Open the studio in a large dedicated view">⤢ Large view</Button>
       </Row>
       <Row sx={{ mb: 1 }}>
         {TABS.map((t) => (
@@ -487,24 +490,56 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </Col>
           </Box>
           <Typography variant="subtitle2">Idioms & phrases</Typography>
-          <Row>
-            <TextField size="small" label="Title" value={newIdiom.title} onChange={(e) => setNewIdiom({ ...newIdiom, title: e.target.value })} />
-            <TextField size="small" label="Form (or leave empty to join words)" value={newIdiom.customForm} onChange={(e) => setNewIdiom({ ...newIdiom, customForm: e.target.value })} sx={{ minWidth: 200 }} />
-            <TextField size="small" label="Meaning" value={newIdiom.meaning} onChange={(e) => setNewIdiom({ ...newIdiom, meaning: e.target.value })} sx={{ minWidth: 160 }} />
-            <Button variant="outlined" disabled={!newIdiom.title.trim() && !newIdiom.customForm.trim()}
-              onClick={() => {
-                update({ idioms: [...state.idioms, { id: `i${Date.now().toString(36)}`, title: newIdiom.title, customForm: newIdiom.customForm, literal: newIdiom.literal, meaning: newIdiom.meaning, example: newIdiom.example, wordIds: [] }] });
-                setNewIdiom({ title: '', customForm: '', literal: '', meaning: '', example: '' });
-              }}>Add idiom</Button>
-          </Row>
+          <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
+            <Row>
+              <TextField size="small" label="Title" value={newIdiom.title} onChange={(e) => setNewIdiom({ ...newIdiom, title: e.target.value })} />
+              <TextField size="small" label="Meaning" value={newIdiom.meaning} onChange={(e) => setNewIdiom({ ...newIdiom, meaning: e.target.value })} sx={{ minWidth: 180 }} />
+              <TextField size="small" label="Literal translation" value={newIdiom.literal} onChange={(e) => setNewIdiom({ ...newIdiom, literal: e.target.value })} sx={{ minWidth: 180 }} />
+            </Row>
+            <Row>
+              <TextField size="small" label="Example sentence" value={newIdiom.example} onChange={(e) => setNewIdiom({ ...newIdiom, example: e.target.value })} sx={{ minWidth: 220 }} />
+              <TextField size="small" label="Custom written form (overrides joined words)" value={newIdiom.customForm} onChange={(e) => setNewIdiom({ ...newIdiom, customForm: e.target.value })} sx={{ minWidth: 220 }} />
+            </Row>
+            <Row>
+              <TextField select size="small" label="Add word to phrase" value={idiomWord} onChange={(e) => setIdiomWord(e.target.value)} SelectProps={{ native: true }} sx={{ minWidth: 160 }}>
+                <option value="">Choose a word…</option>
+                {state.lexicon.map((e) => <option key={e.id} value={e.id}>{displayOrtho(state, e)} ({e.gloss})</option>)}
+              </TextField>
+              <Button size="small" variant="outlined" disabled={!idiomWord || newIdiom.wordIds.includes(idiomWord)}
+                onClick={() => { setNewIdiom({ ...newIdiom, wordIds: [...newIdiom.wordIds, idiomWord] }); setIdiomWord(''); }}>Add word</Button>
+              <Button variant="contained" disabled={!newIdiom.title.trim() && !newIdiom.customForm.trim() && !newIdiom.wordIds.length}
+                onClick={() => {
+                  update({ idioms: [...state.idioms, { id: `i${Date.now().toString(36)}`, title: newIdiom.title, customForm: newIdiom.customForm, literal: newIdiom.literal, meaning: newIdiom.meaning, example: newIdiom.example, wordIds: newIdiom.wordIds }] });
+                  setNewIdiom({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] });
+                }}>Add idiom</Button>
+            </Row>
+            <Row>
+              {newIdiom.wordIds.map((id) => {
+                const w = state.lexicon.find((x) => x.id === id);
+                return (
+                  <Button key={id} size="small" variant="outlined" onClick={() => setNewIdiom({ ...newIdiom, wordIds: newIdiom.wordIds.filter((x) => x !== id) })}>
+                    {w ? displayOrtho(state, w) : id} ✕
+                  </Button>
+                );
+              })}
+            </Row>
+          </Box>
           <Col>
-            {state.idioms.map((i) => (
-              <Row key={i.id}>
-                <Typography sx={{ fontWeight: 700 }}>{i.customForm || i.title || 'Untitled'}</Typography>
-                {i.meaning && <Typography variant="body2">— {i.meaning}</Typography>}
-                <Button size="small" color="error" onClick={() => update({ idioms: state.idioms.filter((x) => x.id !== i.id) })}>✕</Button>
-              </Row>
-            ))}
+            {state.idioms.map((i) => {
+              const form = i.customForm || i.wordIds.map((id) => state.lexicon.find((x) => x.id === id)).filter(Boolean).map((e) => displayOrtho(state, e!)).join(' ');
+              return (
+                <Box key={i.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
+                  <Row>
+                    <Typography sx={{ fontWeight: 700 }}>{form || i.title || 'Untitled'}</Typography>
+                    {i.title && <Typography variant="body2">— {i.title}</Typography>}
+                    <Button size="small" color="error" onClick={() => update({ idioms: state.idioms.filter((x) => x.id !== i.id) })}>✕</Button>
+                  </Row>
+                  {i.literal && <Typography variant="body2">literally "{i.literal}"</Typography>}
+                  {i.meaning && <Typography variant="body2">means {i.meaning}</Typography>}
+                  {i.example && <Typography variant="body2">Example: {i.example}</Typography>}
+                </Box>
+              );
+            })}
           </Col>
         </Col>
       )}
@@ -640,6 +675,25 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           )}
         </Col>
       )}
+    </Box>
+  );
+
+  if (!big) return body;
+  return (
+    <Box
+      sx={{ position: 'fixed', inset: 0, zIndex: 1300, bgcolor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      onClick={() => setBig(false)}
+    >
+      <Box
+        sx={{ bgcolor: 'background.paper', color: 'text.primary', width: 'min(1100px, 95vw)', maxHeight: '90vh', overflowY: 'auto', borderRadius: 2, boxShadow: 24 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Row sx={{ p: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Typography variant="subtitle1" sx={{ flex: 1 }}>ConLang Studio — {state.langName || 'Untitled language'}</Typography>
+          <Button size="small" variant="outlined" onClick={() => setBig(false)}>✕ Close</Button>
+        </Row>
+        {body}
+      </Box>
     </Box>
   );
 }

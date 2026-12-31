@@ -10,7 +10,6 @@ import {
 } from './shared/conlang';
 import studio from './studio.tsx?dialog';
 import launcher from './launcher.tsx?dialog';
-import importDialog from './import-dialog.tsx?dialog';
 
 interface TreeNode {
   name: string;
@@ -129,12 +128,12 @@ export default function initialize(api: PluginAPI) {
 
   api.registerTool({ id: 'conlang-studio', label: 'ConLang Studio', icon: 'plugin:conlang-studio:conlang', render: inject(launcher) });
   api.registerDialog('conlang-studio', inject(studio));
-  api.registerDialog('conlang-studio-import', importDialog);
 
+  // Only callback-form importers: this host forbids opening dialogs from
+  // import/export callbacks, so "open in studio" lives inside the studio UI.
   api.registerImporter(['json'], 'ConLang Studio sync (create pages with native tags)', (fileData) => {
     syncProject(api, parseProject(fileData));
   });
-  api.registerImporter(['json'], 'ConLang Studio project (open in studio)', 'conlang-studio-import');
 
   const openStudio = () => api.openDialog('conlang-studio');
   api.registerSlashCommand({ id: 'open', label: 'ConLang Studio', description: 'Open the ConLang Studio window' }, openStudio);

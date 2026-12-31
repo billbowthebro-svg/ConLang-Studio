@@ -67,15 +67,15 @@ test('the compiled plugin registers studio UI and sync paths', () => {
   assert.equal(r.tools.length, 1);
   assert.equal(r.tools[0].id, 'conlang-studio');
   assert.ok(r.tools[0].render.includes('__CONLANG_SYNC__'), 'launcher render carries the sync endpoint');
-  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio', 'conlang-studio-import']);
+  assert.deepEqual(r.dialogs.map((d) => d.id), ['conlang-studio']);
   assert.equal(r.slashCommands[0].label, 'ConLang Studio');
   assert.equal(r.keybindings[0].shortcut, 'Ctrl+Alt+S');
   assert.equal(r.keybindings[0].allowInEditor, true);
-  assert.equal(r.importers.length, 2);
+  // This host forbids opening dialogs from import/export callbacks, so only
+  // callback-form importers are registered.
+  assert.equal(r.importers.length, 1);
+  assert.equal(r.importers[0].dialog, null);
   assert.ok('sync' in r.webhooks);
-  const dialogIdx = r.order.findIndex(([kind, id]) => kind === 'dialog' && id === 'conlang-studio-import');
-  const importerIdx = r.order.findIndex(([kind, id]) => kind === 'importer' && id === 'conlang-studio-import');
-  assert.ok(dialogIdx !== -1 && importerIdx !== -1 && dialogIdx < importerIdx, 'the import dialog must be registered before the importer that opens it');
 });
 
 test('the sync webhook builds Lexicon/Grammar/Etymology pages with native hashtag nodes', () => {
@@ -102,9 +102,8 @@ test('the project importer syncs pages from a raw project file', () => {
   assert.equal(api.savedPages.length, 4);
 });
 
-test('the open-in-studio importer routes to the import dialog', () => {
+test('no importer references a dialog (forbidden on this host)', () => {
   const api = mockApi();
   initialize(api);
-  const importer = api.registrations.importers.find((i) => i.dialog === 'conlang-studio-import');
-  assert.ok(importer);
+  assert.ok(api.registrations.importers.every((i) => i.dialog === null));
 });

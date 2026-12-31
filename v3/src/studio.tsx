@@ -107,8 +107,27 @@ function speakText(text: string, fallbackIpa: string) {
   synth.speak(u);
 }
 
-function speakWord(state: ConlangState, e: LexEntry) {
-  speakText(speechTextForEntry(state, e, (ipa) => ipaToSpeechText(ipa, 'en-US')), renderWord(state, e, 'ipa'));
+async function speakWord(state: ConlangState, e: LexEntry) {
+  const ipa = renderWord(state, e, 'ipa');
+  // Prefer the cloud engine: it receives the actual IPA via SSML <phoneme alphabet="ipa">.
+  const tts = (globalThis as unknown as { __CONLANG_TTS__?: { url: string; token: string } }).__CONLANG_TTS__;
+  if (tts) {
+    try {
+      const res = await fetch(tts.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${tts.token}` },
+        body: JSON.stringify({ ipa, lang: 'en-US' }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { audioContent?: string };
+        if (data.audioContent) {
+          new Audio(`data:audio/mpeg;base64,${data.audioContent}`).play();
+          return;
+        }
+      }
+    } catch { /* fall back to the local voice below */ }
+  }
+  speakText(speechTextForEntry(state, e, (x) => ipaToSpeechText(x, 'en-US')), ipa);
 }
 
 function download(filename: string, data: string, api: PluginToolRenderProps['api'] | undefined) {
@@ -554,7 +573,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {visibleLexicon.map((e) => (
                 <Box key={e.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
                   <Row>
-                    <IconButton size="small" title="Speak" onClick={() => speakWord(state, e)}>▶</IconButton>
+                    <IconButton size="small" title="Speak" onClick={() => void speakWord(state, e)}>▶</IconButton>
                     <Typography sx={{ fontWeight: 700, minWidth: 100 }}>{displayOrtho(state, e) || '—'}</Typography>
                     <Typography variant="body2" sx={{ fontStyle: 'italic' }}>/ {renderWord(state, e, 'ipa')} /</Typography>
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>

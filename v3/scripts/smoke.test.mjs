@@ -21,6 +21,7 @@ function mockApi() {
     notifications,
     savedPages,
     registerPreference: (p) => p.defaultValue,
+    getPreference: (id) => (id === 'cloud-tts-key' ? 'test-key' : undefined),
     registerIcon: (i) => registrations.icons.push(i),
     registerComponent: (c) => registrations.components.push(c),
     registerTool: (t) => { registrations.tools.push(t); registrations.order.push(['tool', t.id]); },
@@ -31,6 +32,11 @@ function mockApi() {
     registerWebhookHandler: (id, schema, handler) => {
       registrations.webhooks[id] = handler;
       return { url: `/api/plugins/http/conlang-studio/${id}`, token: 'test-token' };
+    },
+    sendHttpRequest: async (url, options) => {
+      registrations.httpCalls = registrations.httpCalls || [];
+      registrations.httpCalls.push({ url, options });
+      return { status: 200, headers: {}, body: JSON.stringify({ audioContent: 'QUJD' }) };
     },
     openDialog: (id, data) => { registrations.opened = { id, data }; },
     savePage: (input) => {
@@ -177,4 +183,16 @@ test('engine stress: generate/derive/compound/numerals/translate/page-build neve
   const pages = C.buildConlangPages({ ...s, lexicon: lex, idioms: [{ id: 'i1', title: 'x', wordIds: [lex[0].id] }] }, { tag: 'conlang' });
   assert.equal(C.conlangPageTree(pages).length, 1);
   assert.equal(pages.length, 4);
+});
+
+test('the tts webhook sends the IPA as an SSML phoneme to Cloud TTS', async () => {
+  const api = mockApi();
+  initialize(api);
+  assert.ok('tts' in api.registrations.webhooks, 'tts webhook registered');
+  const out = await api.registrations.webhooks.tts({ body: { ipa: '/həˈloʊ/', lang: 'en-US' } });
+  assert.equal(out.audioContent, 'QUJD');
+  const call = api.registrations.httpCalls[0];
+  assert.ok(call.url.includes('texttospeech.googleapis.com'));
+  assert.equal(call.options.headers['x-goog-api-key'], 'test-key');
+  assert.ok(call.options.body.input.ssml.includes('<phoneme alphabet="ipa" ph="/həˈloʊ/">'), 'IPA sent as phoneme tag');
 });

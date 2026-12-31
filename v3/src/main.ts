@@ -137,10 +137,44 @@ export default function initialize(api: PluginAPI) {
     );
   });
 
-  // Make the sync endpoint available to the browser studio renderers.
+  // Optional true-IPA engine: Google Cloud TTS accepts SSML <phoneme alphabet="ipa">.
+  // The API key stays in the worker; the browser only gets the webhook URL + token.
+  let ttsEndpoint: { url: string; token: string } | null = null;
+  api.registerPreference({ id: 'cloud-tts-key', label: 'Cloud TTS API key (optional, enables true-IPA pronunciation)', type: 'string', defaultValue: '' });
+  reg('registerWebhookHandler tts', () => {
+    ttsEndpoint = api.registerWebhookHandler(
+      'tts',
+      {
+        type: 'object',
+        additionalProperties: false,
+        required: ['ipa'],
+        properties: { ipa: { type: 'string', minLength: 1, maxLength: 500 }, lang: { type: 'string', maxLength: 20 } },
+      },
+      async (request) => {
+        const key = String(api.getPreference('cloud-tts-key') || '').trim();
+        if (!key) throw new Error('Set "Cloud TTS API key" in the plugin preferences to enable true-IPA pronunciation.');
+        const body = request.body as { ipa: string; lang?: string };
+        const ipa = body.ipa.replace(/[<>&"']/g, '');
+        const ssml = `<speak><phoneme alphabet="ipa" ph="${ipa}">${ipa}</phoneme></speak>`;
+        const res = await api.sendHttpRequest('https://texttospeech.googleapis.com/v1/text:synthesize', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+          body: { input: { ssml }, voice: { languageCode: body.lang || 'en-US' }, audioConfig: { audioEncoding: 'MP3' } },
+        });
+        if (res.status !== 200) throw new Error(`Cloud TTS failed (${res.status}): ${res.body.slice(0, 200)}`);
+        return JSON.parse(res.body) as { audioContent?: string };
+      },
+    );
+  });
+
+  // Make the endpoints available to the browser studio renderers.
   const syncLiteral = JSON.stringify(endpoint);
+  const ttsLiteral = JSON.stringify(ttsEndpoint);
   const inject = (source: string) =>
-    source.replace('function(props) {', `function(props) { globalThis.__CONLANG_SYNC__ = ${syncLiteral};`);
+    source.replace(
+      'function(props) {',
+      `function(props) { globalThis.__CONLANG_SYNC__ = ${syncLiteral}; globalThis.__CONLANG_TTS__ = ${ttsLiteral};`,
+    );
 
   reg('registerIcon', () =>
     api.registerIcon({

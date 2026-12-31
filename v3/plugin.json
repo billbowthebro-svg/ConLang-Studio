@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "id": "conlang-studio",
   "name": "ConLang Studio",
-  "version": "3.2.4",
+  "version": "3.2.5",
   "description": "Design a language from sounds to sentences inside Paracosm: phonology, spelling, lexicon, grammar, and etymology, rendered with Paracosm's native UI components. Sync creates Lexicon, Grammar, and Etymology pages through Paracosm's own page pipeline with native hashtag tags. Open from the left panel, the /ConLang Studio command, or Ctrl+Alt+S.",
   "author": "Steve Adams",
   "engines": {

@@ -422,7 +422,7 @@ export function speechTextForEntry(state: ConlangState, e: LexEntry, ipaToSpeech
   return e.sylls
     .map((s, i) => ipaToSpeech(renderSyllable(state, s, 'ipa', e.seed || 0, i === si)))
     .filter((p) => p.trim().length > 0)
-    .join(', ');
+    .join(' ');
 }
 
 export function generateEntry(state: ConlangState, gloss: string, pos: string): LexEntry {

@@ -27,17 +27,19 @@ const SAVE_KEY = 'conlang-studio-v3';
 const LEGACY_KEY = 'conlang-forge-save-v1';
 
 const TAB_FEATURES: Record<Tab, string> = {
-  project: 'Language name and totals, one-click Sync to World (native hashtag pages), project JSON export/import, and this feature guide. Auto-saves to the browser.',
-  sounds: 'Phoneme inventory with frequency weights, consonant positions (initial/medial/final), syllable and word shape, clusters, vowel harmony, banned vowel pairs, sound changes at junctions, diacritics, lexical tone, and stress pattern.',
-  spelling: 'Written form for every phoneme (with variants), plus spellings for diacritics and tones. Stress marking in spelling.',
-  lexicon: 'Word list with IPA and ▶ pronunciation, word editor (gloss, POS, class, definition, respell from IPA), root marking, derivation via affixes, compounds, bulk vocabulary generation, numerals, and idioms & phrases.',
-  grammar: 'Word categories, sentence word-order template with reordering, noun classes (gender/animacy), and derivational affixes.',
-  etymology: 'Designated root words and a history line for every derived, compound, numeral, or translator-coined word.',
-  translate: 'English → your language with dictionary lookup, optional sentence word-order, auto-creating unknown words, IPA view, word-by-word breakdown, and copy.',
+  help: 'This tab. Everything below explains what each tab does, in the order you build a language. The studio auto-saves to this browser, remembers your tab, large view, and scroll positions, and works offline except for Sync, which writes to your own Paracosm server. Errors show a CLS-E## code you can relay for support. Use the ⤢ Large view button for a big fixed-size workspace, or the /ConLang Studio slash command to embed the studio full-width in any page.',
+  sounds: 'The phoneme inventory and phonology. The full IPA chart is always visible: click a symbol to include or exclude it, and set its frequency weight (0 = never used). Set which positions each consonant can appear in (initial / medial / final). Tune syllable shape (min/max syllables, clusters, chance of starting or ending with a vowel), vowel harmony and its strength, banned vowel pairs across syllable boundaries, and sound changes at vowel junctions (a + b → c). Add diacritics with per-symbol probability, enable lexical tone and pick each vowel tone, and choose the stress pattern and how stress is written.',
+  spelling: 'The orthography: how every sound is written. Map each phoneme to one or more written variants (separated with |; empty = the IPA symbol itself), plus spellings for each diacritic and each tone. Stress can be written as an acute accent, an IPA mark, or a custom prefix. Words in the Lexicon update live as you edit these maps.',
+  lexicon: 'The dictionary. Generate a vocabulary from the built-in concept list (set the size first), generate the numeral series 0–base, or add words manually. Each word shows its written form, IPA, gloss, and part of speech; edit any of them inline (including respelling from IPA), mark roots, or delete. Idioms & phrases are composed from dictionary words or a custom written form, with title, literal translation, meaning, and an example.',
+  grammar: 'The sentence structure. Manage word categories (parts of speech), build the sentence word-order template as reorderable slots (◀ ▶) with optional S/V/O roles, define noun classes (gender/animacy with markers), and maintain the standalone list of derivational affixes (prefixes/suffixes with form, gloss, meaning, and target category).',
+  etymology: 'Where every word came from. Lists the designated root words and a history line for each generated, derived, compound, numeral, or translator-coined word. Mark roots in the Lexicon tab to see them here.',
+  translate: 'Test English sentences against your dictionary. Type English, optionally apply your sentence word order from Grammar, optionally auto-create unknown words (they are added to the dictionary and can be refined in Lexicon), and view the translation in your spelling with optional IPA underneath and a word-by-word breakdown. Unknown words show in [brackets].',
+  project: 'Project management: rename the language, see totals, export/import the full project as JSON, and Sync to your World — creating a hub page with Lexicon, Grammar, and Etymology child pages tagged with native hashtags (#conlang #lexicon #grammar #etymology) so they appear in tags, search, and filters.',
 };
 
-type Tab = 'project' | 'sounds' | 'spelling' | 'lexicon' | 'grammar' | 'etymology' | 'translate';
+type Tab = 'help' | 'sounds' | 'spelling' | 'lexicon' | 'grammar' | 'etymology' | 'translate' | 'project';
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'help', label: 'Help' },
   { id: 'sounds', label: 'Sounds' },
   { id: 'spelling', label: 'Spelling' },
   { id: 'lexicon', label: 'Lexicon' },
@@ -317,6 +319,23 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
         </Typography>
       )}
 
+      {tab === 'help' && (
+        <Col>
+          <Typography variant="subtitle1">ConLang Studio — help</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Build a language from sounds to sentences. The studio auto-saves in this browser and restores your tab, large view, filter, and scroll positions. Everything is local
+            except Sync, which writes pages to your own Paracosm server. If anything errors, note the [CLS-E##] code shown in the status line. Open ⤢ Large view for a big fixed-size
+            workspace, or type /ConLang Studio in any note to embed the studio full-width in that page.
+          </Typography>
+          {TABS.filter((t) => t.id !== 'help').map((t) => (
+            <Box key={t.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
+              <Btn variant={tab === t.id ? 'contained' : 'outlined'} onClick={() => setTab(t.id)} sx={{ mb: 0.5 }}>{t.label}</Btn>
+              <Typography variant="body2" color="text.secondary">{TAB_FEATURES[t.id]}</Typography>
+            </Box>
+          ))}
+        </Col>
+      )}
+
       {tab === 'project' && (
         <Col>
           <BtnGroup>
@@ -325,20 +344,6 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Btn variant="outlined" onClick={() => fileRef.current?.click()}>Import project JSON</Btn>
             <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
           </BtnGroup>
-          <Typography variant="subtitle2">What's in each tab</Typography>
-          <Col>
-            {TABS.map((t) => (
-              <Box key={t.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
-                <Btn variant={tab === t.id ? 'contained' : 'outlined'} onClick={() => setTab(t.id)} sx={{ mb: 0.5 }}>{t.label}</Btn>
-                <Typography variant="body2" color="text.secondary">{TAB_FEATURES[t.id]}</Typography>
-              </Box>
-            ))}
-          </Col>
-          <Typography variant="body2" color="text.secondary">
-            The project auto-saves in this browser. Sync creates a hub page with Lexicon, Grammar, and Etymology children tagged with native hashtags (#conlang #lexicon
-            #grammar #etymology), so they appear in the World's tag system, search, and filters. Tip: use the /ConLang Studio slash command to embed this studio full-width
-            inside any page, or ⤢ Large view for a dedicated workspace.
-          </Typography>
         </Col>
       )}
 

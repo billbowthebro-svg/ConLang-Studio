@@ -189,3 +189,30 @@ test('studio render only uses components present in both panel and page-element 
     for (const name of used) assert.ok(SAFE.has(name), `unsafe host component referenced: ${name}`);
   }
 });
+
+test('new features: fields, sound shifts, sentences, cognates', async () => {
+  const { build } = await import('esbuild');
+  await build({ entryPoints: ['src/shared/conlang.ts'], bundle: true, format: 'esm', outfile: 'node_modules/.cache/conlang-test2.mjs', logLevel: 'error' });
+  const C = await import('../node_modules/.cache/conlang-test2.mjs');
+  const s = { ...C.DEFAULT_STATE, soundShifts: [] };
+  let lex = C.generateEntries(s, 8, []);
+  // semantic fields
+  const fieldEntries = C.generateFieldEntries({ ...s, lexicon: lex }, 'Kinship');
+  assert.ok(fieldEntries.length > 0 && fieldEntries.every((e) => e.field === 'Kinship'));
+  lex = [...lex, ...fieldEntries];
+  // sound shift
+  const fromPh = s.vowels.find((v) => lex.some((e) => C.renderWord(s, e, 'ipa').includes(v))) || s.vowels[0];
+  const shift = { from: fromPh, to: s.vowels.find((v) => v !== fromPh) || fromPh, label: 'test shift' };
+  const shifted = C.applySoundShiftToLexicon({ ...s, lexicon: lex }, shift);
+  assert.ok(shifted.length > 0 && shifted.every((e) => e.origin === 'soundchange' && e.derivedFrom));
+  // sentence generator
+  const sent = C.buildSentence({ ...s, lexicon: lex });
+  assert.ok(sent.length >= 2 && sent.every((t) => t.entry && t.role));
+  // cognate groups
+  const lex2 = [...lex];
+  const parent = lex2.find((e) => e.id === shifted[0].derivedFrom) || lex2[0];
+  parent.isRoot = true;
+  lex2.push(shifted[0]);
+  const groups = C.cognateGroups({ ...s, lexicon: lex2 });
+  assert.ok(groups.some((g) => g.root && g.members.length > 1), 'derived word groups under its root');
+});

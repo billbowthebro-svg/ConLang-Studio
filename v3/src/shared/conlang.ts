@@ -104,6 +104,9 @@ export interface LexEntry {
   classId?: string;
   isRoot?: boolean;
   origin?: string;
+  field?: string;
+  register?: string;
+  variantOf?: string;
   concept?: string;
   numeral?: number;
   derivedFrom?: string;
@@ -158,6 +161,7 @@ export interface ConlangState {
   lexicon: LexEntry[];
   customConcepts: [string, string][];
   idioms: Idiom[];
+  soundShifts: { from: string; to: string; label: string }[];
   vocabSize: number;
   numeralBase: number;
 }
@@ -205,6 +209,7 @@ export const DEFAULT_STATE: ConlangState = {
   lexicon: [],
   customConcepts: [],
   idioms: [],
+  soundShifts: [],
   vocabSize: 300,
   numeralBase: 10,
 };
@@ -959,4 +964,112 @@ export function translateText(state: ConlangState, text: string, autoCreate: boo
     return { original: orig, entry: null, created: false };
   });
   return { tokens, lexicon: autoCreate ? lex : state.lexicon };
+}
+
+
+// ---------- semantic fields, sound shifts, sentences, cognates ----------
+
+export const SEMANTIC_FIELDS: [string, [string, string][]][] = [
+  ['Kinship', [['mother', 'Noun'], ['father', 'Noun'], ['sibling', 'Noun'], ['child', 'Noun'], ['grandparent', 'Noun'], ['aunt', 'Noun'], ['uncle', 'Noun'], ['cousin', 'Noun']]],
+  ['Food & drink', [['bread', 'Noun'], ['water', 'Noun'], ['meat', 'Noun'], ['fruit', 'Noun'], ['milk', 'Noun'], ['honey', 'Noun'], ['salt', 'Noun'], ['eat', 'Verb'], ['drink', 'Verb'], ['cook', 'Verb']]],
+  ['Nature', [['sun', 'Noun'], ['moon', 'Noun'], ['star', 'Noun'], ['river', 'Noun'], ['mountain', 'Noun'], ['tree', 'Noun'], ['rain', 'Noun'], ['wind', 'Noun'], ['fire', 'Noun'], ['stone', 'Noun']]],
+  ['Body', [['hand', 'Noun'], ['foot', 'Noun'], ['eye', 'Noun'], ['ear', 'Noun'], ['head', 'Noun'], ['heart', 'Noun'], ['tooth', 'Noun'], ['blood', 'Noun'], ['see', 'Verb'], ['hear', 'Verb']]],
+  ['Emotions', [['love', 'Verb'], ['hate', 'Verb'], ['fear', 'Verb'], ['joy', 'Noun'], ['anger', 'Noun'], ['sadness', 'Noun'], ['happy', 'Adjective'], ['afraid', 'Adjective']]],
+  ['Movement & action', [['go', 'Verb'], ['come', 'Verb'], ['run', 'Verb'], ['walk', 'Verb'], ['sit', 'Verb'], ['stand', 'Verb'], ['give', 'Verb'], ['take', 'Verb'], ['make', 'Verb']]],
+  ['Time', [['day', 'Noun'], ['night', 'Noun'], ['morning', 'Noun'], ['evening', 'Noun'], ['year', 'Noun'], ['hour', 'Noun'], ['today', 'Adverb'], ['tomorrow', 'Adverb'], ['yesterday', 'Adverb']]],
+  ['Society', [['king', 'Noun'], ['queen', 'Noun'], ['village', 'Noun'], ['city', 'Noun'], ['law', 'Noun'], ['money', 'Noun'], ['war', 'Noun'], ['peace', 'Noun'], ['friend', 'Noun'], ['enemy', 'Noun']]],
+];
+
+export const REGISTERS = ['neutral', 'formal', 'poetic', 'slang', 'archaic'];
+
+/** Generate every word of a semantic field that is not already in the lexicon. */
+export function generateFieldEntries(state: ConlangState, field: string): LexEntry[] {
+  const concepts = SEMANTIC_FIELDS.find(([f]) => f === field)?.[1] || [];
+  const existing = new Set(state.lexicon.map((e) => e.gloss.toLowerCase()));
+  const out: LexEntry[] = [];
+  for (const [gloss, pos] of concepts) {
+    if (existing.has(gloss.toLowerCase())) continue;
+    const sylls = genSyllables(state);
+    out.push({
+      id: newId(),
+      sylls,
+      seed: rand(100000),
+      gloss,
+      definition: '',
+      pos,
+      origin: 'concept',
+      concept: gloss,
+      field,
+      classId: pos === 'Noun' && state.nounClasses.length ? state.nounClasses[rand(state.nounClasses.length)].id : '',
+    });
+  }
+  return out;
+}
+
+/** Apply a historical sound shift (from -> to) to one word, returning the shifted form. */
+export function applySoundShift(state: ConlangState, entry: LexEntry, shift: { from: string; to: string; label: string }): LexEntry | null {
+  const ipa = renderWord(state, entry, 'ipa');
+  if (!ipa.includes(shift.from)) return null;
+  const shifted = ipa.split(shift.from).join(shift.to);
+  const sylls = syllabify(tokenizeIPA(state, shifted));
+  return {
+    id: newId(),
+    seed: rand(100000),
+    sylls,
+    gloss: entry.gloss,
+    definition: entry.definition,
+    pos: entry.pos,
+    classId: entry.classId,
+    field: entry.field,
+    register: entry.register,
+    origin: 'soundchange',
+    derivedFrom: entry.id,
+    derivedVia: { type: 'soundchange', form: `${shift.from}→${shift.to}`, gloss: shift.label || 'historical sound change' },
+  };
+}
+
+/** Apply a shift to the whole dictionary; shifted forms are added alongside originals. */
+export function applySoundShiftToLexicon(state: ConlangState, shift: { from: string; to: string; label: string }): LexEntry[] {
+  const out: LexEntry[] = [];
+  for (const e of state.lexicon) {
+    const shifted = applySoundShift(state, e, shift);
+    if (shifted) out.push(shifted);
+  }
+  return out;
+}
+
+/** Build a random sentence from the word-order template, filled with dictionary words. */
+export function buildSentence(state: ConlangState): { entry: LexEntry; role: string }[] {
+  const lex = state.lexicon;
+  if (!lex.length) return [];
+  const slots = state.wordOrder.length ? state.wordOrder : [{ cat: 'Noun', role: 'S' }, { cat: 'Verb', role: 'V' }, { cat: 'Noun', role: 'O' }];
+  return slots.map((slot) => {
+    const pool = lex.filter((e) => e.pos === slot.cat);
+    const entry = (pool.length ? pool : lex)[rand((pool.length ? pool : lex).length)];
+    return { entry, role: slot.role || slot.cat };
+  });
+}
+
+/** Group the lexicon by root: roots and everything derived/compounded from them. */
+export function cognateGroups(state: ConlangState): { root: LexEntry | null; members: LexEntry[] }[] {
+  const byId = new Map(state.lexicon.map((e) => [e.id, e]));
+  const roots = state.lexicon.filter((e) => e.isRoot);
+  const groups: { root: LexEntry | null; members: LexEntry[] }[] = roots.map((r) => ({ root: r, members: [r] }));
+  const unattached = state.lexicon.filter((e) => !e.isRoot);
+  for (const e of unattached) {
+    let rootId = e.derivedFrom || (e.origin === 'compound' ? null : null);
+    // walk derivation chains up to a root
+    let guard = 0;
+    while (rootId && guard++ < 20) {
+      const parent = byId.get(rootId);
+      if (!parent) break;
+      if (parent.isRoot) break;
+      rootId = parent.derivedFrom || null;
+    }
+    const root = rootId ? byId.get(rootId) : null;
+    const g = root && roots.includes(root) ? groups.find((gr) => gr.root === root) : null;
+    if (g) g.members.push(e);
+    else groups.push({ root: null, members: [e] });
+  }
+  return groups;
 }

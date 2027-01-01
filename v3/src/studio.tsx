@@ -3,6 +3,12 @@ import { Box, Button, TextField, Typography } from '@mui/material';
 import type { PluginToolRenderProps } from '@paracosm/plugin';
 import {
   CONCEPTS,
+  REGISTERS,
+  SEMANTIC_FIELDS,
+  applySoundShiftToLexicon,
+  buildSentence,
+  cognateGroups,
+  generateFieldEntries,
   DEFAULT_CONS,
   DEFAULT_STATE,
   DEFAULT_VOWELS,
@@ -191,6 +197,13 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [newCat, setNewCat] = React.useState('');
   const [newClass, setNewClass] = React.useState({ name: '', kind: 'Gender', marker: '' });
   const [newSlot, setNewSlot] = React.useState({ cat: 'Noun', role: '' });
+  const [search, setSearch] = React.useState('');
+  const [posFilter, setPosFilter] = React.useState('');
+  const [originFilter, setOriginFilter] = React.useState('');
+  const [sortBy, setSortBy] = React.useState<'alpha' | 'pos'>('alpha');
+  const [newShift, setNewShift] = React.useState({ from: '', to: '', label: '' });
+  const [genField, setGenField] = React.useState(SEMANTIC_FIELDS[0][0]);
+  const [sentence, setSentence] = React.useState<{ entry: LexEntry; role: string }[] | null>(null);
   const [transText, setTransText] = React.useState('');
   const [transResult, setTransResult] = React.useState<{ tokens: ReturnType<typeof translateText>['tokens'] } | null>(null);
   const [useOrder, setUseOrder] = React.useState(true);
@@ -259,7 +272,11 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
 
   const phonemes = React.useMemo(() => [...state.vowels, ...state.consonants], [state.vowels, state.consonants]);
   const statusColor = status?.severity === 'error' ? 'error.main' : status?.severity === 'success' ? 'success.main' : 'info.main';
-  const visibleLexicon = lexFilter === 'roots' ? state.lexicon.filter((e) => e.isRoot) : state.lexicon;
+  const visibleLexicon = (lexFilter === 'roots' ? state.lexicon.filter((e) => e.isRoot) : state.lexicon)
+    .filter((e) => !search || e.gloss.toLowerCase().includes(search.toLowerCase()))
+    .filter((e) => !posFilter || e.pos === posFilter)
+    .filter((e) => !originFilter || (e.origin || 'manual') === originFilter)
+    .sort((a, b) => (sortBy === 'pos' ? a.pos.localeCompare(b.pos) || a.gloss.localeCompare(b.gloss) : a.gloss.localeCompare(b.gloss)));
   const transItems = React.useMemo(() => (transResult ? (useOrder ? applyWordOrder(state, transResult.tokens) : transResult.tokens) : []), [transResult, useOrder, state]);
   const transOrtho = transItems.map((t) => (t.entry ? displayOrtho(state, t.entry) : `[${t.original}]`)).join(' ');
   const transIpa = transItems.map((t) => (t.entry ? renderWord(state, t.entry, 'ipa') : `[${t.original}]`)).join(' ');
@@ -288,7 +305,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
 
   const startEdit = (e: LexEntry) => {
     setEditingId(e.id);
-    setEdit({ gloss: e.gloss, pos: e.pos, definition: e.definition || '', classId: e.classId || '' });
+    setEdit({ gloss: e.gloss, pos: e.pos, definition: e.definition || '', classId: e.classId || '', field: e.field || '', register: e.register || 'neutral' });
   };
   const saveEdit = () => {
     if (!editingId) return;
@@ -389,6 +406,32 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Row>
               <Field size="small" label="Add custom symbol (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Btn>
+            </Row>
+          </Box>
+          <Box>
+            <Typography variant="subtitle2">Historical sound changes (applied in order; add shifted forms to the dictionary)</Typography>
+            <Col>
+              {state.soundShifts.map((sh, i) => (
+                <Row key={i}>
+                  <Btn size="small" variant="outlined" disabled={i === 0} onClick={() => { const o = [...state.soundShifts]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; update({ soundShifts: o }); }}>◀</Btn>
+                  <Typography sx={{ fontWeight: 700 }}>{sh.from} → {sh.to}</Typography>
+                  {sh.label && <Typography variant="body2">— {sh.label}</Typography>}
+                  <Btn size="small" variant="outlined" disabled={i === state.soundShifts.length - 1} onClick={() => { const o = [...state.soundShifts]; [o[i + 1], o[i]] = [o[i], o[i + 1]]; update({ soundShifts: o }); }}>▶</Btn>
+                  <Btn size="small" variant="contained" title="Add the shifted form of every word containing this sound" onClick={() => {
+                    const added = applySoundShiftToLexicon(state, sh);
+                    update({ lexicon: [...state.lexicon, ...added] });
+                    setStatus({ severity: 'success', message: `Sound shift ${sh.from}→${sh.to} produced ${added.length} new forms.` });
+                  }}>Apply to dictionary</Btn>
+                  <Btn size="small" color="error" onClick={() => update({ soundShifts: state.soundShifts.filter((_, j) => j !== i) })}>✕</Btn>
+                </Row>
+              ))}
+            </Col>
+            <Row>
+              <Field size="small" label="From (IPA)" value={newShift.from} onChange={(e) => setNewShift({ ...newShift, from: e.target.value })} sx={{ width: 80 }} />
+              <Typography>→</Typography>
+              <Field size="small" label="To (IPA)" value={newShift.to} onChange={(e) => setNewShift({ ...newShift, to: e.target.value })} sx={{ width: 80 }} />
+              <Field size="small" label="Label" value={newShift.label} onChange={(e) => setNewShift({ ...newShift, label: e.target.value })} sx={{ minWidth: 160 }} />
+              <Btn variant="outlined" disabled={!newShift.from.trim() || !newShift.to.trim()} onClick={() => { update({ soundShifts: [...state.soundShifts, { from: newShift.from.trim(), to: newShift.to.trim(), label: newShift.label.trim() }] }); setNewShift({ from: '', to: '', label: '' }); }}>Add shift</Btn>
             </Row>
           </Box>
           <Box>
@@ -549,6 +592,31 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Btn variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Btn>
             <Btn color="error" variant="outlined" title="Delete every word in the dictionary (asks first)" onClick={() => { if (state.lexicon.length && window.confirm(`Delete all ${state.lexicon.length} words?`)) update({ lexicon: [] }); }} disabled={!state.lexicon.length}>Clear dictionary</Btn>
           </BtnGroup>
+          <BtnGroup>
+            <Field label="Search gloss" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ minWidth: 140 }} />
+            <Field select label="POS" value={posFilter} onChange={(e) => setPosFilter(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+              <option value="">All</option>
+              {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Field>
+            <Field select label="Origin" value={originFilter} onChange={(e) => setOriginFilter(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+              <option value="">All</option>
+              {['concept', 'derived', 'compound', 'numeral', 'translator', 'manual', 'soundchange'].map((o) => <option key={o} value={o}>{o}</option>)}
+            </Field>
+            <Field select label="Sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'alpha' | 'pos')} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+              <option value="alpha">A–Z</option>
+              <option value="pos">By POS</option>
+            </Field>
+          </BtnGroup>
+          <BtnGroup>
+            <Field select label="Semantic field" value={genField} onChange={(e) => setGenField(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+              {SEMANTIC_FIELDS.map(([f]) => <option key={f} value={f}>{f}</option>)}
+            </Field>
+            <Btn variant="contained" title="Generate every missing word of this semantic field" onClick={() => {
+              const entries = generateFieldEntries(state, genField);
+              update({ lexicon: [...state.lexicon, ...entries] });
+              setStatus({ severity: 'success', message: `Added ${entries.length} words from "${genField}".` });
+            }}>Generate field</Btn>
+          </BtnGroup>
           <Row>
             <Field size="small" label="Gloss" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 200 }} />
             <Field select size="small" label="POS" value={pos} onChange={(e) => setPos(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 120 }}>
@@ -568,6 +636,8 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                     <Typography sx={{ fontWeight: 700, minWidth: 100 }}>{displayOrtho(state, e) || '—'}</Typography>
                     <Typography variant="body2" sx={{ fontStyle: 'italic' }}>/ {renderWord(state, e, 'ipa')} /</Typography>
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>
+                    {e.field && <Typography variant="caption" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 0.5 }}>{e.field}</Typography>}
+                    {e.register && e.register !== 'neutral' && <Typography variant="caption" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 0.5 }}>{e.register}</Typography>}
                     <Btn size="small" onClick={() => update({ lexicon: state.lexicon.map((x) => (x.id === e.id ? { ...x, isRoot: !x.isRoot } : x)) })}>{e.isRoot ? 'root ✓' : 'root'}</Btn>
                     <Btn size="small" onClick={() => (editingId === e.id ? setEditingId(null) : startEdit(e))}>edit</Btn>
                     <Btn size="small" color="error" onClick={() => update({ lexicon: state.lexicon.filter((x) => x.id !== e.id) })}>✕</Btn>
@@ -578,6 +648,13 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                         <Field size="small" label="Gloss" value={edit.gloss ?? ''} onChange={(ev) => setEdit({ ...edit, gloss: ev.target.value })} />
                         <Field select size="small" label="POS" value={edit.pos ?? 'Noun'} onChange={(ev) => setEdit({ ...edit, pos: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
                           {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </Field>
+                        <Field select size="small" label="Field" value={edit.field ?? ''} onChange={(ev) => setEdit({ ...edit, field: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+                          <option value="">—</option>
+                          {SEMANTIC_FIELDS.map(([f]) => <option key={f} value={f}>{f}</option>)}
+                        </Field>
+                        <Field select size="small" label="Register" value={edit.register ?? 'neutral'} onChange={(ev) => setEdit({ ...edit, register: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+                          {REGISTERS.map((r) => <option key={r} value={r}>{r}</option>)}
                         </Field>
                         {state.nounClasses.length > 0 && (
                           <Field select size="small" label="Class" value={edit.classId ?? ''} onChange={(ev) => setEdit({ ...edit, classId: ev.target.value })} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
@@ -751,6 +828,20 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             ))}
             {!state.lexicon.some((e) => e.isRoot) && <Typography color="text.secondary">No roots yet — mark words as roots in Lexicon.</Typography>}
           </Col>
+          <Typography variant="subtitle2">Cognate groups (by root)</Typography>
+          <Col>
+            {cognateGroups(state).filter((g) => g.members.length > 1).map((g, gi) => (
+              <Box key={gi} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>{g.root ? `${displayOrtho(state, g.root)} — ${g.root.gloss} (root)` : 'Ungrouped'}</Typography>
+                <Row>
+                  {g.members.filter((m) => m !== g.root).map((m) => (
+                    <Btn key={m.id} size="small" variant="outlined" title={`${m.gloss} (${m.origin || 'manual'})`}>{displayOrtho(state, m)}</Btn>
+                  ))}
+                </Row>
+              </Box>
+            ))}
+            {!cognateGroups(state).some((g) => g.members.length > 1) && <Typography color="text.secondary">No cognate groups yet — mark roots and derive/compound words from them.</Typography>}
+          </Col>
           <Typography variant="subtitle2">Word histories</Typography>
           <Col>
             {state.lexicon.filter((e) => e.origin && e.origin !== 'manual').map((e) => (
@@ -774,11 +865,20 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           <Row>
             <Btn variant="contained" disabled={!transText.trim()} onClick={doTranslate}>Translate</Btn>
             <Btn variant="outlined" onClick={() => setTransText('I love water and fire')}>Try an example</Btn>
+            <Btn variant="outlined" title="Build a random sentence from your word order and dictionary" onClick={() => setSentence(buildSentence(state))}>Generate random sentence</Btn>
             <Btn variant="outlined" onClick={() => { setTransText(''); setTransResult(null); }}>Clear</Btn>
           </Row>
           <Check label="Apply my sentence word order (Grammar)" checked={useOrder} onChange={setUseOrder} />
           <Check label="Auto-create unknown words (adds them to the dictionary)" checked={autoCreate} onChange={setAutoCreate} />
           <Check label="Show IPA under the translation" checked={showIpa} onChange={setShowIpa} />
+          {sentence && sentence.length > 0 && (
+            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
+              <Typography variant="overline">Random sentence ({sentence.map((x) => x.role).join(' ')})</Typography>
+              <Typography variant="h6">{sentence.map((x) => displayOrtho(state, x.entry)).join(' ')}</Typography>
+              <Typography variant="body2" sx={{ fontStyle: 'italic' }}>{sentence.map((x) => renderWord(state, x.entry, 'ipa')).join(' ')}</Typography>
+              <Typography variant="body2" color="text.secondary">Word-by-word: {sentence.map((x) => `${x.role}:${x.entry.gloss}`).join('  ')}</Typography>
+            </Box>
+          )}
           {transResult && (
             <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
               <Typography variant="overline">Translation</Typography>

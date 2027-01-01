@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Box, Button, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, TextField, Typography } from '@mui/material';
 import type { PluginToolRenderProps } from '@paracosm/plugin';
 import {
   CONCEPTS,
@@ -62,15 +62,14 @@ const textOf = (node: React.ReactNode): string => {
   return '';
 };
 // Every button gets a tooltip: its explicit title, else its visible label.
+// Native title attribute (the host component set has no Tooltip).
 const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) => {
   const { children, ...rest } = props;
   const label = typeof props.title === 'string' ? props.title : textOf(children).trim();
   return (
-    <Tooltip title={label} arrow>
-      <Button size="small" variant="outlined" {...rest} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }}>
-        {children}
-      </Button>
-    </Tooltip>
+    <Button size="small" variant="outlined" title={label} {...rest} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }}>
+      {children}
+    </Button>
   );
 };
 // The host remounts plugin UI on polling renders, which resets DOM scroll.

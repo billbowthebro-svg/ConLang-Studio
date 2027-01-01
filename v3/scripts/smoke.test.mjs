@@ -179,3 +179,13 @@ test('engine stress: generate/derive/compound/numerals/translate/page-build neve
   assert.equal(pages.length, 4);
 });
 
+
+test('studio render only uses components present in both panel and page-element contexts', () => {
+  const api = mockApi();
+  initialize(api);
+  const SAFE = new Set(['Box', 'Button', 'TextField', 'Typography', 'IconButton']);
+  for (const render of [api.registrations.tools[0].render, api.registrations.components[0].render]) {
+    const used = new Set([...render.matchAll(/components\.([A-Za-z]+)/g)].map((m) => m[1]));
+    for (const name of used) assert.ok(SAFE.has(name), `unsafe host component referenced: ${name}`);
+  }
+});

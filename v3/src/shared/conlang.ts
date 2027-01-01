@@ -406,25 +406,6 @@ export function displayOrtho(state: ConlangState, e: LexEntry): string {
   return renderWord(state, e, 'ortho');
 }
 
-/** Render a single syllable (used to speak word syllable-by-syllable with pauses). */
-export function renderSyllable(state: ConlangState, s: Syllable, mode: 'ortho' | 'ipa', seed: number, stressed: boolean): string {
-  let out = '';
-  if (stressed && mode === 'ipa') out += 'ˈ';
-  s.onset.forEach((t) => { out += renderToken(state, t, mode, seed, false); });
-  if (s.nucleus) out += renderToken(state, s.nucleus, mode, seed, stressed && mode === 'ortho' && state.stressOrtho === 'acute');
-  s.coda.forEach((t) => { out += renderToken(state, t, mode, seed, false); });
-  return out;
-}
-
-/** Speech text for a whole entry with a pause (comma) between syllables. */
-export function speechTextForEntry(state: ConlangState, e: LexEntry, ipaToSpeech: (ipa: string) => string): string {
-  const si = stressIndex(state, e.sylls.length, e.seed || 0);
-  return e.sylls
-    .map((s, i) => ipaToSpeech(renderSyllable(state, s, 'ipa', e.seed || 0, i === si)))
-    .filter((p) => p.trim().length > 0)
-    .join(' ');
-}
-
 export function generateEntry(state: ConlangState, gloss: string, pos: string): LexEntry {
   return { id: newId(), seed: rand(100000), sylls: genSyllables(state), gloss, pos, origin: 'concept', concept: gloss };
 }

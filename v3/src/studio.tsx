@@ -33,7 +33,7 @@ const SAVE_KEY = 'conlang-studio-v3';
 const LEGACY_KEY = 'conlang-forge-save-v1';
 
 const TAB_FEATURES: Record<Tab, string> = {
-  help: 'This tab. Everything below explains what each tab does, in the order you build a language. The studio auto-saves to this browser, remembers your tab, large view, and scroll positions, and works offline except for Sync, which writes to your own Paracosm server. Errors show a CLS-E## code you can relay for support. Use the ⤢ Large view button for a big fixed-size workspace, or the /ConLang Studio slash command to embed the studio full-width in any page.',
+  help: 'This tab. Everything below explains what each tab does, in the order you build a language. The studio auto-saves to this browser, remembers your tab, large view, and scroll positions, and works offline except for Sync, which writes to your own Paracosm server. Errors show a CLS-E## code you can relay for support. Use the ⤢ Large view button for a big fixed-size workspace. The /ConLang Studio slash command embeds the studio full-width in any page and reloads less often — recommended for long sessions.',
   sounds: 'The phoneme inventory and phonology. The full IPA chart is always visible: click a symbol to include or exclude it, and set its frequency weight (0 = never used). Set which positions each consonant can appear in (initial / medial / final). Tune syllable shape (min/max syllables, clusters, chance of starting or ending with a vowel), vowel harmony and its strength, banned vowel pairs across syllable boundaries, and sound changes at vowel junctions (a + b → c). Add diacritics with per-symbol probability, enable lexical tone and pick each vowel tone, and choose the stress pattern and how stress is written.',
   spelling: 'The orthography: how every sound is written. Map each phoneme to one or more written variants (separated with |; empty = the IPA symbol itself), plus spellings for each diacritic and each tone. Stress can be written as an acute accent, an IPA mark, or a custom prefix. Words in the Lexicon update live as you edit these maps.',
   lexicon: 'The dictionary. Generate a vocabulary from the built-in concept list (set the size first), generate the numeral series 0–base, or add words manually. Each word shows its written form, IPA, gloss, and part of speech; edit any of them inline (including respelling from IPA), mark roots, or delete. Idioms & phrases are composed from dictionary words or a custom written form, with title, literal translation, meaning, and an example.',
@@ -77,8 +77,23 @@ const Field = (props: Record<string, unknown> & { children?: React.ReactNode; on
       {...props}
       data-fkey={fkey}
       onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
-        if (fkey) { try { localStorage.setItem(SAVE_KEY + ':focus', fkey); } catch { /* ignore */ } }
+        if (fkey) {
+          try {
+            localStorage.setItem(SAVE_KEY + ':focus', fkey);
+            const caret = localStorage.getItem(SAVE_KEY + ':caret:' + fkey);
+            if (caret) {
+              const [a, b] = caret.split(',').map(Number);
+              if (Number.isFinite(a)) requestAnimationFrame(() => { try { e.target.setSelectionRange(a, Number.isFinite(b) ? b : a); } catch { /* ignore */ } });
+            }
+          } catch { /* ignore */ }
+        }
         if (typeof props.onFocus === 'function') (props.onFocus as (e: unknown) => void)(e);
+      }}
+      onSelect={(e: React.SyntheticEvent<HTMLInputElement>) => {
+        if (fkey) { try { const t = e.target as HTMLInputElement; localStorage.setItem(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
+      }}
+      onKeyUp={(e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (fkey) { try { const t = e.target as HTMLInputElement; localStorage.setItem(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
       }}
       sx={{ my: 0.5, ...(props.sx as object) }}
     />
@@ -382,7 +397,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
           <Typography variant="body2" color="text.secondary">
             Build a language from sounds to sentences. The studio auto-saves in this browser and restores your tab, large view, filter, and scroll positions. Everything is local
             except Sync, which writes pages to your own Paracosm server. If anything errors, note the [CLS-E##] code shown in the status line. Open ⤢ Large view for a big fixed-size
-            workspace, or type /ConLang Studio in any note to embed the studio full-width in that page.
+            workspace. Tip: the in-page block (type /ConLang Studio in any note) reloads far less often than the side panel — use it as your main workspace.
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Diagnostics: this studio UI has remounted {mounts} time(s) since the counter was added (last at {lastMount || '—'}). Paracosm remounts plugin UI on its

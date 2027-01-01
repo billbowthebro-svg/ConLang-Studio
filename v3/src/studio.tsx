@@ -317,7 +317,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     <Boundary>
     <Box sx={{ p: 1 }}>
       <Row sx={{ mb: 1 }}>
-        <Field size="small" label="Language name" value={state.langName} onChange={(e) => update({ langName: e.target.value })} sx={{ minWidth: 200 }} />
+        <Field size="small" label="Language name (used for pages and the export file)" value={state.langName} onChange={(e) => update({ langName: e.target.value })} sx={{ minWidth: 200 }} />
         <Typography variant="body2" color="text.secondary">
           {state.lexicon.length} words · {state.consonants.length} consonants · {state.vowels.length} vowels · {state.affixes.length} affixes
         </Typography>
@@ -383,7 +383,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               })}
             </ScrollBox>
             <Row>
-              <Field size="small" label="Add custom symbol (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
+              <Field size="small" label="Add a custom consonant symbol (IPA)" value={newCons} onChange={(e) => setNewCons(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('consonants', newCons, setNewCons)}>Add</Btn>
             </Row>
           </Box>
@@ -404,7 +404,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               })}
             </ScrollBox>
             <Row>
-              <Field size="small" label="Add custom symbol (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
+              <Field size="small" label="Add a custom vowel symbol (IPA)" value={newVowel} onChange={(e) => setNewVowel(e.target.value)} />
               <Btn variant="contained" onClick={() => addPhoneme('vowels', newVowel, setNewVowel)}>Add</Btn>
             </Row>
           </Box>
@@ -592,8 +592,9 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             <Btn variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Btn>
             <Btn color="error" variant="outlined" title="Delete every word in the dictionary (asks first)" onClick={() => { if (state.lexicon.length && window.confirm(`Delete all ${state.lexicon.length} words?`)) update({ lexicon: [] }); }} disabled={!state.lexicon.length}>Clear dictionary</Btn>
           </BtnGroup>
+          <Typography variant="subtitle2">Search & filter the dictionary</Typography>
           <BtnGroup>
-            <Field label="Search gloss" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ minWidth: 140 }} />
+            <Field label="Search gloss (filters the list below)" value={search} onChange={(e) => setSearch(e.target.value)} sx={{ minWidth: 180 }} />
             <Field select label="POS" value={posFilter} onChange={(e) => setPosFilter(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               <option value="">All</option>
               {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -607,6 +608,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               <option value="pos">By POS</option>
             </Field>
           </BtnGroup>
+          <Typography variant="subtitle2">Generate a semantic field</Typography>
           <BtnGroup>
             <Field select label="Semantic field" value={genField} onChange={(e) => setGenField(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               {SEMANTIC_FIELDS.map(([f]) => <option key={f} value={f}>{f}</option>)}
@@ -617,8 +619,9 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               setStatus({ severity: 'success', message: `Added ${entries.length} words from "${genField}".` });
             }}>Generate field</Btn>
           </BtnGroup>
-          <Row>
-            <Field size="small" label="Gloss" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 200 }} />
+          <Typography variant="subtitle2">Add one word manually</Typography>
+          <BtnGroup>
+            <Field size="small" label="New word: English gloss (meaning)" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 240 }} />
             <Field select size="small" label="POS" value={pos} onChange={(e) => setPos(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }} sx={{ minWidth: 120 }}>
               {state.categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </Field>
@@ -627,7 +630,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               update({ lexicon: [...state.lexicon, entry] });
               setGloss('');
             }}>Add manual word</Btn>
-          </Row>
+          </BtnGroup>
           <ScrollBox scrollKey="lexicon" sx={{ maxHeight: 380, overflowY: 'auto' }}>
             <Col>
               {visibleLexicon.map((e) => (
@@ -746,7 +749,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             {state.categories.map((c) => (
               <Btn key={c} size="small" variant="outlined" onClick={() => update({ categories: state.categories.filter((x) => x !== c) })}>{c} ✕</Btn>
             ))}
-            <Field size="small" label="Add category" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
+            <Field size="small" label="New word category name" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
             <Btn variant="outlined" disabled={!newCat.trim()} onClick={() => { update({ categories: [...state.categories, newCat.trim()] }); setNewCat(''); }}>Add</Btn>
           </Row>
           <Typography variant="subtitle2">Sentence word order (◀ ▶ to reorder)</Typography>

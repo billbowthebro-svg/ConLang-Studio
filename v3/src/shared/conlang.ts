@@ -707,7 +707,8 @@ export function conlangHashtagCandidates(): HashtagShape[] {
 
 export function parseProject(raw: string): ConlangState {
   const project = JSON.parse(String(raw));
-  if (!project || !Array.isArray(project.lexicon) || !Array.isArray(project.consonants)) {
+  const knownKeys = ['langName', 'lexicon', 'consonants', 'vowels', 'affixes', 'soundShifts', 'wordOrder', 'categories'];
+  if (!project || typeof project !== 'object' || !knownKeys.some((k) => k in project)) {
     throw new Error('This file is not a ConLang Studio project export.');
   }
   return { ...DEFAULT_STATE, ...project } as ConlangState;

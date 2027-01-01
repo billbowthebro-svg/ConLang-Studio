@@ -229,6 +229,22 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
   }, [state]);
 
+  const [mounts, setMounts] = React.useState(() => {
+    try { return Number(localStorage.getItem(SAVE_KEY + ':mounts') || 0); } catch { return 0; }
+  });
+  const [lastMount, setLastMount] = React.useState('');
+  React.useEffect(() => {
+    setMounts((m) => {
+      const n = m + 1;
+      try {
+        localStorage.setItem(SAVE_KEY + ':mounts', String(n));
+        localStorage.setItem(SAVE_KEY + ':lastMount', new Date().toISOString());
+      } catch { /* ignore */ }
+      return n;
+    });
+    try { setLastMount(new Date(localStorage.getItem(SAVE_KEY + ':lastMount') || Date.now()).toLocaleTimeString()); } catch { /* ignore */ }
+  }, []);
+
   React.useEffect(() => {
     try {
       const fkey = localStorage.getItem(SAVE_KEY + ':focus');
@@ -367,6 +383,10 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             Build a language from sounds to sentences. The studio auto-saves in this browser and restores your tab, large view, filter, and scroll positions. Everything is local
             except Sync, which writes pages to your own Paracosm server. If anything errors, note the [CLS-E##] code shown in the status line. Open ⤢ Large view for a big fixed-size
             workspace, or type /ConLang Studio in any note to embed the studio full-width in that page.
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Diagnostics: this studio UI has remounted {mounts} time(s) since the counter was added (last at {lastMount || '—'}). Paracosm remounts plugin UI on its
+            polling renders; watch this number while using the left panel vs. an embedded /ConLang Studio block to compare how often each surface reloads.
           </Typography>
           {TABS.filter((t) => t.id !== 'help').map((t) => (
             <Box key={t.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>

@@ -537,6 +537,10 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {visibleLexicon.map((e) => (
                 <Box key={e.id} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 0.5 }}>
                   <Row>
+                    <Btn title="Copy the IPA transcription (play it with the IPA Pronunciation Speaker plugin)"
+                      onClick={() => { void navigator.clipboard?.writeText(renderWord(state, e, 'ipa')); setStatus({ severity: 'info', message: `Copied /${renderWord(state, e, 'ipa')}/` }); }}>
+                      copy IPA
+                    </Btn>
                     <Typography sx={{ fontWeight: 700, minWidth: 100 }}>{displayOrtho(state, e) || '—'}</Typography>
                     <Typography variant="body2" sx={{ fontStyle: 'italic' }}>/ {renderWord(state, e, 'ipa')} /</Typography>
                     <Typography variant="body2">— {e.gloss} ({e.pos})</Typography>

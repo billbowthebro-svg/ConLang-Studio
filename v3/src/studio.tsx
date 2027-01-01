@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Box, Button, TextField, Typography } from '@mui/material';
+import { Box, Button, TextField, Tooltip, Typography } from '@mui/material';
 import type { PluginToolRenderProps } from '@paracosm/plugin';
 import {
   CONCEPTS,
@@ -38,13 +38,13 @@ const TAB_FEATURES: Record<Tab, string> = {
 
 type Tab = 'project' | 'sounds' | 'spelling' | 'lexicon' | 'grammar' | 'etymology' | 'translate';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'project', label: 'Project' },
   { id: 'sounds', label: 'Sounds' },
   { id: 'spelling', label: 'Spelling' },
   { id: 'lexicon', label: 'Lexicon' },
   { id: 'grammar', label: 'Grammar' },
   { id: 'etymology', label: 'Etymology' },
   { id: 'translate', label: 'Translate' },
+  { id: 'project', label: 'Project' },
 ];
 
 // Only host components available in BOTH panel tools and custom page elements.
@@ -54,9 +54,25 @@ const Row = (props: Record<string, unknown> & { children?: React.ReactNode }) =>
 const Col = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} {...props} />
 );
-const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) => (
-  <Button size="small" variant="outlined" {...props} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }} />
-);
+const textOf = (node: React.ReactNode): string => {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (typeof node === 'object' && 'props' in (node as { props?: unknown })) return textOf((node as { props: { children?: React.ReactNode } }).props.children);
+  return '';
+};
+// Every button gets a tooltip: its explicit title, else its visible label.
+const Btn = (props: Record<string, unknown> & { children?: React.ReactNode }) => {
+  const { children, ...rest } = props;
+  const label = typeof props.title === 'string' ? props.title : textOf(children).trim();
+  return (
+    <Tooltip title={label} arrow>
+      <Button size="small" variant="outlined" {...rest} sx={{ px: 2, py: 0.75, my: 0.25, ...(props.sx as object) }}>
+        {children}
+      </Button>
+    </Tooltip>
+  );
+};
 // The host remounts plugin UI on polling renders, which resets DOM scroll.
 // ScrollBox persists scrollTop per area so menus don't snap back to the top.
 const ScrollBox = (props: Record<string, unknown> & { scrollKey: string; children?: React.ReactNode }) => {
@@ -114,7 +130,7 @@ class Boundary extends React.Component<{ children?: React.ReactNode }, { error: 
   }
   render() {
     return this.state.error ? (
-      <Typography variant="body2" sx={{ color: 'error.main', p: 1 }}>Studio hit an error: {this.state.error}</Typography>
+      <Typography variant="body2" sx={{ color: 'error.main', p: 1 }}>Studio hit an error [CLS-E01]: {this.state.error}</Typography>
     ) : (
       this.props.children
     );
@@ -127,7 +143,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [state, setState] = React.useState<ConlangState>(loadInitial);
   const [tab, setTabRaw] = React.useState<Tab>(() => {
     try { const t = localStorage.getItem(SAVE_KEY + ':tab'); if (t && TABS.some((x) => x.id === t)) return t as Tab; } catch { /* ignore */ }
-    return 'project';
+    return 'sounds';
   });
   const setTab = (t: Tab) => {
     setTabRaw(t);
@@ -180,11 +196,11 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   React.useEffect(() => {
     const onError = (e: ErrorEvent) => {
       e.preventDefault();
-      setStatus({ severity: 'error', message: `Caught: ${e.message}` });
+      setStatus({ severity: 'error', message: `[CLS-E02] ${e.message}` });
     };
     const onRejection = (e: PromiseRejectionEvent) => {
       e.preventDefault();
-      setStatus({ severity: 'error', message: `Caught: ${String(e.reason)}` });
+      setStatus({ severity: 'error', message: `[CLS-E03] ${String(e.reason)}` });
     };
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);
@@ -199,7 +215,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const sync = async () => {
     const sync = (globalThis as unknown as { __CONLANG_SYNC__?: { url: string; token: string } }).__CONLANG_SYNC__;
     if (!sync) {
-      setStatus({ severity: 'error', message: 'Sync endpoint unavailable. Use the import menu: "ConLang Studio sync (create pages with native tags)".' });
+      setStatus({ severity: 'error', message: '[CLS-E04] Sync endpoint unavailable. Use the import menu: "ConLang Studio sync (create pages with native tags)".' });
       return;
     }
     try {
@@ -212,7 +228,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       const data = (await res.json()) as { pages: number };
       setStatus({ severity: 'success', message: `Synced ${data.pages} pages into this World with native tags.` });
     } catch (err) {
-      setStatus({ severity: 'error', message: String(err) });
+      setStatus({ severity: 'error', message: `[CLS-E04] Sync failed: ${String(err)}` });
     }
   };
 
@@ -222,7 +238,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       setState(project);
       setStatus({ severity: 'success', message: `Loaded "${project.langName}" with ${project.lexicon.length} words.` });
     } catch (err) {
-      setStatus({ severity: 'error', message: String(err) });
+      setStatus({ severity: 'error', message: `[CLS-E05] Import failed: ${String(err)}` });
     }
   };
 
@@ -519,7 +535,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               {[[4, '4'], [5, '5'], [8, '8'], [10, '10'], [12, '12'], [20, '20']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </TextField>
             <Btn variant="outlined" onClick={() => update({ lexicon: [...state.lexicon.filter((e) => e.origin !== 'numeral'), ...makeNumeralEntries(state)] })}>Generate numerals 0–base</Btn>
-            <Btn color="error" variant="outlined" onClick={() => update({ lexicon: [] })} disabled={!state.lexicon.length}>Clear dictionary</Btn>
+            <Btn color="error" variant="outlined" title="Delete every word in the dictionary (asks first)" onClick={() => { if (state.lexicon.length && window.confirm(`Delete all ${state.lexicon.length} words?`)) update({ lexicon: [] }); }} disabled={!state.lexicon.length}>Clear dictionary</Btn>
           </Row>
           <Row>
             <TextField size="small" label="Gloss" value={gloss} onChange={(e) => setGloss(e.target.value)} sx={{ minWidth: 200 }} />
@@ -775,16 +791,16 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       sx={{ position: 'fixed', inset: 0, zIndex: 1300, bgcolor: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
       onClick={() => setBig(false)}
     >
-      <Box
-        sx={{ bgcolor: 'background.paper', color: 'text.primary', width: 1100, height: 760, maxWidth: '95vw', maxHeight: '92vh', overflowY: 'auto', borderRadius: 2, boxShadow: 24 }}
-        onClick={(e) => e.stopPropagation()}
+      <ScrollBox scrollKey="overlay"
+        sx={{ bgcolor: 'background.paper', color: 'text.primary', width: 1400, height: 900, maxWidth: '96vw', maxHeight: '94vh', overflowY: 'auto', borderRadius: 2, boxShadow: 24 }}
+        onClick={(e: React.MouseEvent<HTMLDivElement>) => e.stopPropagation()}
       >
         <Row sx={{ p: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Typography variant="subtitle1" sx={{ flex: 1 }}>ConLang Studio — {state.langName || 'Untitled language'}</Typography>
           <Btn size="small" variant="outlined" onClick={() => setBig(false)}>✕ Close</Btn>
         </Row>
         {body}
-      </Box>
+      </ScrollBox>
     </Box>
   );
 }

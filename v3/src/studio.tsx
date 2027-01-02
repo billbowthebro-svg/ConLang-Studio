@@ -33,6 +33,20 @@ import {
 } from './shared/conlang';
 
 const SAVE_KEY = 'conlang-studio-v3';
+
+// localStorage can throw in sandboxed element contexts; fall back to memory so
+// drafts/state still survive remounts within the session.
+const memStore = new Map<string, string>();
+const store = {
+  get(key: string): string | null {
+    try { const v = store.get(key); if (v !== null) return v; } catch { /* storage blocked */ }
+    return memStore.get(key) ?? null;
+  },
+  set(key: string, value: string): void {
+    memStore.set(key, value);
+    try { store.set(key, value); } catch { /* storage blocked */ }
+  },
+};
 const LEGACY_KEY = 'conlang-forge-save-v1';
 
 const TAB_FEATURES: Record<Tab, string> = {
@@ -82,8 +96,8 @@ const Field = (props: Record<string, unknown> & { children?: React.ReactNode; on
       onFocus={(e: React.FocusEvent<HTMLInputElement>) => {
         if (fkey) {
           try {
-            localStorage.setItem(SAVE_KEY + ':focus', fkey);
-            const caret = localStorage.getItem(SAVE_KEY + ':caret:' + fkey);
+            store.set(SAVE_KEY + ':focus', fkey);
+            const caret = store.get(SAVE_KEY + ':caret:' + fkey);
             if (caret) {
               const [a, b] = caret.split(',').map(Number);
               if (Number.isFinite(a)) requestAnimationFrame(() => { try { e.target.setSelectionRange(a, Number.isFinite(b) ? b : a); } catch { /* ignore */ } });
@@ -93,10 +107,10 @@ const Field = (props: Record<string, unknown> & { children?: React.ReactNode; on
         if (typeof props.onFocus === 'function') (props.onFocus as (e: unknown) => void)(e);
       }}
       onSelect={(e: React.SyntheticEvent<HTMLInputElement>) => {
-        if (fkey) { try { const t = e.target as HTMLInputElement; localStorage.setItem(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
+        if (fkey) { try { const t = e.target as HTMLInputElement; store.set(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
       }}
       onKeyUp={(e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (fkey) { try { const t = e.target as HTMLInputElement; localStorage.setItem(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
+        if (fkey) { try { const t = e.target as HTMLInputElement; store.set(SAVE_KEY + ':caret:' + fkey, `${t.selectionStart},${t.selectionEnd}`); } catch { /* ignore */ } }
       }}
       sx={{ my: 0.5, ...(props.sx as object) }}
     />
@@ -127,7 +141,7 @@ const ScrollBox = (props: Record<string, unknown> & { scrollKey: string; childre
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     try {
-      const saved = Number(localStorage.getItem(SAVE_KEY + ':scroll:' + scrollKey) || 0);
+      const saved = Number(store.get(SAVE_KEY + ':scroll:' + scrollKey) || 0);
       if (ref.current && saved > 0) ref.current.scrollTop = saved;
     } catch { /* storage unavailable */ }
   }, [scrollKey]);
@@ -136,7 +150,7 @@ const ScrollBox = (props: Record<string, unknown> & { scrollKey: string; childre
       ref={ref}
       {...rest}
       onScroll={(e: React.UIEvent<HTMLDivElement>) => {
-        try { localStorage.setItem(SAVE_KEY + ':scroll:' + scrollKey, String(e.currentTarget.scrollTop)); } catch { /* ignore */ }
+        try { store.set(SAVE_KEY + ':scroll:' + scrollKey, String(e.currentTarget.scrollTop)); } catch { /* ignore */ }
         if (typeof rest.onScroll === 'function') (rest.onScroll as (e: unknown) => void)(e);
       }}
     />
@@ -152,19 +166,19 @@ const Check = (props: { checked: boolean; onChange: (v: boolean) => void; label:
 // Transient input values also survive host remounts.
 function useDraft<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = React.useState<T>(() => {
-    try { const raw = localStorage.getItem(SAVE_KEY + ':draft:' + key); if (raw !== null) return JSON.parse(raw) as T; } catch { /* ignore */ }
+    try { const raw = store.get(SAVE_KEY + ':draft:' + key); if (raw !== null) return JSON.parse(raw) as T; } catch { /* ignore */ }
     return initial;
   });
   const set = (nv: T) => {
     setV(nv);
-    try { localStorage.setItem(SAVE_KEY + ':draft:' + key, JSON.stringify(nv)); } catch { /* ignore */ }
+    try { store.set(SAVE_KEY + ':draft:' + key, JSON.stringify(nv)); } catch { /* ignore */ }
   };
   return [v, set];
 }
 
 function loadInitial(): ConlangState {
   try {
-    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_KEY);
+    const raw = store.get(SAVE_KEY) ?? store.get(LEGACY_KEY);
     if (raw) return parseProject(raw);
   } catch { /* corrupted save: start fresh */ }
   return { ...DEFAULT_STATE, lexicon: [], idioms: [] };
@@ -202,12 +216,12 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const { api } = props;
   const [state, setState] = React.useState<ConlangState>(loadInitial);
   const [tab, setTabRaw] = React.useState<Tab>(() => {
-    try { const t = localStorage.getItem(SAVE_KEY + ':tab'); if (t && TABS.some((x) => x.id === t)) return t as Tab; } catch { /* ignore */ }
+    try { const t = store.get(SAVE_KEY + ':tab'); if (t && TABS.some((x) => x.id === t)) return t as Tab; } catch { /* ignore */ }
     return 'sounds';
   });
   const setTab = (t: Tab) => {
     setTabRaw(t);
-    try { localStorage.setItem(SAVE_KEY + ':tab', t); } catch { /* storage unavailable */ }
+    try { store.set(SAVE_KEY + ':tab', t); } catch { /* storage unavailable */ }
   };
   const [status, setStatus] = React.useState<{ severity: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [newCons, setNewCons] = useDraft('newCons', '');
@@ -223,21 +237,21 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [chB, setChB] = useDraft('chB', '');
   const [chTo, setChTo] = useDraft('chTo', '');
   const [lexFilter, setLexFilterRaw] = React.useState<'all' | 'roots' | 'idioms'>(() => {
-    try { const f = localStorage.getItem(SAVE_KEY + ':filter'); if (f === 'all' || f === 'roots' || f === 'idioms') return f; } catch { /* ignore */ }
+    try { const f = store.get(SAVE_KEY + ':filter'); if (f === 'all' || f === 'roots' || f === 'idioms') return f; } catch { /* ignore */ }
     return 'all';
   });
   const setLexFilter = (f: 'all' | 'roots' | 'idioms') => {
     setLexFilterRaw(f);
-    try { localStorage.setItem(SAVE_KEY + ':filter', f); } catch { /* storage unavailable */ }
+    try { store.set(SAVE_KEY + ':filter', f); } catch { /* storage unavailable */ }
   };
   const [newIdiom, setNewIdiom] = useDraft('newIdiom', { title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
   const [idiomWord, setIdiomWord] = useDraft('idiomWord', '');
   const [big, setBigRaw] = React.useState(() => {
-    try { return localStorage.getItem(SAVE_KEY + ':big') === '1'; } catch { return false; }
+    try { return store.get(SAVE_KEY + ':big') === '1'; } catch { return false; }
   });
   const setBig = (v: boolean) => {
     setBigRaw(v);
-    try { localStorage.setItem(SAVE_KEY + ':big', v ? '1' : '0'); } catch { /* storage unavailable */ }
+    try { store.set(SAVE_KEY + ':big', v ? '1' : '0'); } catch { /* storage unavailable */ }
   };
   const [newCat, setNewCat] = useDraft('newCat', '');
   const [newClass, setNewClass] = useDraft('newClass', { name: '', kind: 'Gender', marker: '' });
@@ -258,28 +272,28 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
+    try { store.set(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
   }, [state]);
 
   const [mounts, setMounts] = React.useState(() => {
-    try { return Number(localStorage.getItem(SAVE_KEY + ':mounts') || 0); } catch { return 0; }
+    try { return Number(store.get(SAVE_KEY + ':mounts') || 0); } catch { return 0; }
   });
   const [lastMount, setLastMount] = React.useState('');
   React.useEffect(() => {
     setMounts((m) => {
       const n = m + 1;
       try {
-        localStorage.setItem(SAVE_KEY + ':mounts', String(n));
-        localStorage.setItem(SAVE_KEY + ':lastMount', new Date().toISOString());
+        store.set(SAVE_KEY + ':mounts', String(n));
+        store.set(SAVE_KEY + ':lastMount', new Date().toISOString());
       } catch { /* ignore */ }
       return n;
     });
-    try { setLastMount(new Date(localStorage.getItem(SAVE_KEY + ':lastMount') || Date.now()).toLocaleTimeString()); } catch { /* ignore */ }
+    try { setLastMount(new Date(store.get(SAVE_KEY + ':lastMount') || Date.now()).toLocaleTimeString()); } catch { /* ignore */ }
   }, []);
 
   React.useEffect(() => {
     try {
-      const fkey = localStorage.getItem(SAVE_KEY + ':focus');
+      const fkey = store.get(SAVE_KEY + ':focus');
       if (fkey) {
         const el = document.querySelector(`[data-fkey="${CSS.escape(fkey)}"]`) as HTMLElement | null;
         if (el) el.focus();
@@ -309,7 +323,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
       const next = { ...s, ...changes };
       // Persist synchronously: the host can remount the in-page block mid-keystroke,
       // and an effect-based save would restore the previous value.
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+      try { store.set(SAVE_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
       return next;
     });
 

@@ -1,0 +1,10 @@
+{
+  "id": "big-plugin-demo",
+  "name": "Big Plugin Demo",
+  "version": "1.0.0",
+  "description": "Demo plugin with a >1MB bundle to test large-plugin-size support in the beta build.",
+  "pluginApiVersion": "0.1",
+  "type": "module",
+  "entry": "main.mjs",
+  "permissions": { "extendUI": true }
+}

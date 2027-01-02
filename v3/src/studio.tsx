@@ -291,7 +291,14 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     };
   }, []);
 
-  const update = (changes: Partial<ConlangState>) => setState((s) => ({ ...s, ...changes }));
+  const update = (changes: Partial<ConlangState>) =>
+    setState((s) => {
+      const next = { ...s, ...changes };
+      // Persist synchronously: the host can remount the in-page block mid-keystroke,
+      // and an effect-based save would restore the previous value.
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
 
   const sync = async () => {
     const sync = (globalThis as unknown as { __CONLANG_SYNC__?: { url: string; token: string } }).__CONLANG_SYNC__;

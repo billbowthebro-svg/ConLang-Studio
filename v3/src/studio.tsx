@@ -9,6 +9,9 @@ import {
   buildSentence,
   cognateGroups,
   generateFieldEntries,
+  inflectEntry,
+  shortenCompound,
+  shortenIdiom,
   DEFAULT_CONS,
   DEFAULT_STATE,
   DEFAULT_VOWELS,
@@ -232,6 +235,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
   const [sortBy, setSortBy] = React.useState<'alpha' | 'pos'>('alpha');
   const [newShift, setNewShift] = React.useState({ from: '', to: '', label: '' });
   const [genField, setGenField] = React.useState(SEMANTIC_FIELDS[0][0]);
+  const [shortenMode, setShortenMode] = React.useState<'both' | 'first' | 'second'>('both');
   const [sentence, setSentence] = React.useState<{ entry: LexEntry; role: string }[] | null>(null);
   const [transText, setTransText] = React.useState('');
   const [transResult, setTransResult] = React.useState<{ tokens: ReturnType<typeof translateText>['tokens'] } | null>(null);
@@ -680,6 +684,33 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               setGloss('');
             }}>Add manual word</Btn>
           </BtnGroup>
+          <Typography variant="subtitle2">Compounds & shortening (compounds eventually become new words)</Typography>
+          <BtnGroup>
+            <Field select label="Keep" value={shortenMode} onChange={(e) => setShortenMode(e.target.value as 'both' | 'first' | 'second')} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
+              <option value="both">both words, equal parts</option>
+              <option value="first">favor the first word</option>
+              <option value="second">favor the second word</option>
+            </Field>
+            <Btn variant="outlined" title="Shorten every compound into a new word using the mode above" disabled={!state.lexicon.some((e) => e.origin === 'compound')} onClick={() => {
+              const made = state.lexicon.filter((e) => e.origin === 'compound').map((e) => shortenCompound(state, e, shortenMode)).filter((x): x is LexEntry => !!x);
+              update({ lexicon: [...state.lexicon, ...made] });
+              setStatus({ severity: 'success', message: `Shortened ${made.length} compound(s) into new words.` });
+            }}>Shorten all compounds</Btn>
+          </BtnGroup>
+          <Col>
+            {state.lexicon.filter((e) => e.origin === 'compound').map((e) => (
+              <Row key={e.id}>
+                <Typography sx={{ fontWeight: 700 }}>{displayOrtho(state, e)}</Typography>
+                <Typography variant="body2">— {e.gloss}</Typography>
+                <Btn size="small" variant="outlined" title="Shorten this compound into a new word (mode above)" onClick={() => {
+                  const d = shortenCompound(state, e, shortenMode);
+                  if (d) { update({ lexicon: [...state.lexicon, d] }); setStatus({ severity: 'success', message: `Shortened to "${displayOrtho(state, d)}".` }); }
+                  else setStatus({ severity: 'error', message: '[CLS-E07] Could not shorten this compound (constituents missing).' });
+                }}>Shorten</Btn>
+              </Row>
+            ))}
+            {!state.lexicon.some((e) => e.origin === 'compound') && <Typography color="text.secondary">No compounds yet — use "Compound with first other word" in a word's editor.</Typography>}
+          </Col>
           <Typography variant="subtitle2">Idioms & phrases</Typography>
           <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
             <Row>
@@ -728,6 +759,11 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   {i.literal && <Typography variant="body2">literally "{i.literal}"</Typography>}
                   {i.meaning && <Typography variant="body2">means {i.meaning}</Typography>}
                   {i.example && <Typography variant="body2">Example: {i.example}</Typography>}
+                  <Btn size="small" variant="outlined" title="Fossilize this phrase into a new word (first syllable of each word)" disabled={!i.wordIds.length} onClick={() => {
+                    const d = shortenIdiom(state, i, 1);
+                    if (d) { update({ lexicon: [...state.lexicon, d] }); setStatus({ severity: 'success', message: `Phrase fossilized as "${displayOrtho(state, d)}".` }); }
+                    else setStatus({ severity: 'error', message: '[CLS-E08] Add words to this idiom first.' });
+                  }}>Shorten into word</Btn>
                 </Box>
               );
             })}
@@ -741,7 +777,7 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
             </Field>
             <Field select label="Origin" value={originFilter} onChange={(e) => setOriginFilter(e.target.value)} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               <option value="">All</option>
-              {['concept', 'derived', 'compound', 'numeral', 'translator', 'manual', 'soundchange'].map((o) => <option key={o} value={o}>{o}</option>)}
+              {['concept', 'derived', 'compound', 'shortened', 'idiom-shortened', 'inflected', 'numeral', 'translator', 'manual', 'soundchange'].map((o) => <option key={o} value={o}>{o}</option>)}
             </Field>
             <Field select label="Sort" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'alpha' | 'pos')} SelectProps={{ native: true }} InputLabelProps={{ shrink: true }}>
               <option value="alpha">A–Z</option>
@@ -879,6 +915,12 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
               <Row key={a.id}>
                 <Typography sx={{ fontWeight: 700 }}>{a.type === 'prefix' ? a.form + '-' : '-' + a.form}</Typography>
                 <Typography variant="body2">— {a.meaning || a.gloss} {a.target && a.target !== 'Any' ? `· applies to ${a.target}` : ''}</Typography>
+                <Btn size="small" variant="outlined" title="Create inflected forms (internal vowel change + this affix) of all words it applies to" onClick={() => {
+                  const pool = state.lexicon.filter((e) => a.target === 'Any' || e.pos === a.target);
+                  const made = pool.map((e) => inflectEntry(state, e, a)).filter((x): x is LexEntry => !!x);
+                  update({ lexicon: [...state.lexicon, ...made] });
+                  setStatus({ severity: 'success', message: `Created ${made.length} inflected form(s) with "${a.form}".` });
+                }}>Inflect matching words</Btn>
                 <Btn size="small" color="error" onClick={() => update({ affixes: state.affixes.filter((x) => x.id !== a.id) })}>✕</Btn>
               </Row>
             ))}
@@ -924,6 +966,9 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
                   ({e.gloss}): {e.origin === 'derived' && e.derivedVia ? `derived with ${e.derivedVia.type} "${e.derivedVia.form}" from "${(state.lexicon.find((x) => x.id === e.derivedFrom) || {}).gloss || '?'}"`
                     : e.origin === 'compound' && e.compoundGlosses ? `compound of "${e.compoundGlosses[0]}" and "${e.compoundGlosses[1]}"`
                     : e.origin === 'numeral' ? `cardinal ${e.numeral} (base-${state.numeralBase})`
+                    : e.origin === 'shortened' ? `shortened from the compound "${(state.lexicon.find((x) => x.id === e.derivedFrom) || {}).gloss || '?'}"`
+                    : e.origin === 'idiom-shortened' ? `fossilized from an idiom/phrase`
+                    : e.origin === 'inflected' ? `inflected (vowel change + affix) from "${(state.lexicon.find((x) => x.id === e.derivedFrom) || {}).gloss || '?'}"`
                     : e.origin === 'translator' ? 'coined by the translator' : e.concept ? `generated for "${e.concept}"` : e.origin}
                 </Typography>
               </Row>

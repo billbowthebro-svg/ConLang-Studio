@@ -112,6 +112,7 @@ export interface LexEntry {
   derivedFrom?: string;
   derivedVia?: { type: string; form: string; gloss: string };
   compoundGlosses?: string[];
+  compoundOf?: string[];
 }
 export interface Affix {
   id: string;
@@ -877,6 +878,7 @@ export function combineEntries(state: ConlangState, a: LexEntry, b: LexEntry): L
     definition: `Compound of "${a.gloss}" and "${b.gloss}".`,
     classId: a.classId,
     origin: 'compound',
+    compoundOf: [a.id, b.id],
     compoundGlosses: [a.gloss, b.gloss],
   };
 }
@@ -1073,4 +1075,68 @@ export function cognateGroups(state: ConlangState): { root: LexEntry | null; mem
     else groups.push({ root: null, members: [e] });
   }
   return groups;
+}
+
+
+// ---------- word shortening over time (compounds, idioms, affix inflection) ----------
+
+/** Shorten a compound: take head syllables of A + tail syllables of B.
+ *  mode 'both' keeps roughly equal parts, 'first' favors word A, 'second' favors word B. */
+export function shortenCompound(state: ConlangState, entry: LexEntry, mode: 'both' | 'first' | 'second'): LexEntry | null {
+  const ids = entry.compoundOf || [];
+  const parts = ids.map((id) => state.lexicon.find((e) => e.id === id)).filter((e): e is LexEntry => !!e);
+  if (parts.length < 2) return null;
+  const [a, b] = parts;
+  const aTake = mode === 'first' ? Math.max(1, Math.ceil(a.sylls.length * 0.75)) : mode === 'second' ? Math.max(1, Math.ceil(a.sylls.length * 0.25)) : Math.max(1, Math.ceil(a.sylls.length / 2));
+  const bTake = mode === 'second' ? Math.max(1, Math.ceil(b.sylls.length * 0.75)) : mode === 'first' ? Math.max(1, Math.ceil(b.sylls.length * 0.25)) : Math.max(1, Math.ceil(b.sylls.length / 2));
+  const sylls = [...a.sylls.slice(0, aTake), ...b.sylls.slice(b.sylls.length - bTake)];
+  return {
+    id: newId(),
+    seed: rand(100000),
+    sylls,
+    gloss: `${a.gloss} ${b.gloss} → shortened`,
+    definition: `Shortened from the compound "${a.gloss} + ${b.gloss}" (${mode === 'both' ? 'both halves kept' : mode === 'first' ? 'favoring "' + a.gloss + '"' : 'favoring "' + b.gloss + '"'}).`,
+    pos: entry.pos,
+    classId: entry.classId,
+    origin: 'shortened',
+    derivedFrom: entry.id,
+    derivedVia: { type: 'shortening', form: `${aTake}+${bTake}`, gloss: `compound shortened (${mode})` },
+  };
+}
+
+/** Turn an idiom into a new word by taking the first syllable(s) of each word (God be with you → goodbye). */
+export function shortenIdiom(state: ConlangState, idiom: Idiom, perWord = 1): LexEntry | null {
+  const words = (idiom.wordIds || []).map((id) => state.lexicon.find((e) => e.id === id)).filter((e): e is LexEntry => !!e);
+  if (!words.length) return null;
+  const sylls = words.flatMap((w) => w.sylls.slice(0, perWord));
+  return {
+    id: newId(),
+    seed: rand(100000),
+    sylls,
+    gloss: idiom.title || idiom.meaning || 'idiom',
+    definition: `Fossilized from the idiom "${idiom.customForm || words.map((w) => w.gloss).join(' ')}"${idiom.meaning ? ` (meaning: ${idiom.meaning})` : ''}.`,
+    pos: 'Noun',
+    origin: 'idiom-shortened',
+    derivedVia: { type: 'idiom', form: `${perWord} syl/word`, gloss: 'phrase shortened into a word' },
+  };
+}
+
+/** Meaning-based inflection: internal vowel change (ablaut, goose→geese style) plus the affix. */
+export function inflectEntry(state: ConlangState, entry: LexEntry, affix: Affix): LexEntry | null {
+  const sylls = entry.sylls.map((sy) => ({ onset: [...sy.onset], nucleus: { ...sy.nucleus }, coda: [...sy.coda] }));
+  // ablaut: shift the first vowel of the word one step up the vowel list
+  outer: for (const sy of sylls) {
+    if (sy.nucleus && state.vowels.includes(sy.nucleus.ph)) {
+      const i = state.vowels.indexOf(sy.nucleus.ph);
+      sy.nucleus = makeToken(state, 'V', state.vowels[(i + 1) % state.vowels.length]);
+      break outer;
+    }
+  }
+  const base: LexEntry = { ...entry, id: newId(), seed: rand(100000), sylls };
+  const d = deriveEntry(state, base, affix);
+  if (!d) return null;
+  d.origin = 'inflected';
+  d.definition = `Inflected form of "${entry.gloss}" via ${affix.type} "${affix.form}" (${affix.meaning || affix.gloss}) with internal vowel change.`;
+  d.derivedVia = { type: affix.type, form: affix.form, gloss: affix.meaning || affix.gloss };
+  return d;
 }

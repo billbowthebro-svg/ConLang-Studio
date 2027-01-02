@@ -255,3 +255,28 @@ test('full engine sweep: every exported function survives edge inputs', async ()
   C.buildConlangPages({ ...s, lexicon: lex, idioms: [{ id: 'i', title: 't', wordIds: [e0.id] }] }, { tag: 'conlang' });
   C.buildConlangPages({ ...s, lexicon: [] }, { tag: 'x' });
 });
+
+test('shortening features: compound shortening, idiom fossilization, affix inflection', async () => {
+  const { build } = await import('esbuild');
+  await build({ entryPoints: ['src/shared/conlang.ts'], bundle: true, format: 'esm', outfile: 'node_modules/.cache/conlang-test3.mjs', logLevel: 'error' });
+  const C = await import('../node_modules/.cache/conlang-test3.mjs');
+  const s = { ...C.DEFAULT_STATE, soundShifts: [] };
+  let lex = C.generateEntries(s, 6, []);
+  // compound + shorten in all modes
+  const comp = C.combineEntries(s, lex[0], lex[1]);
+  lex.push(comp);
+  for (const mode of ['both', 'first', 'second']) {
+    const sh = C.shortenCompound({ ...s, lexicon: lex }, comp, mode);
+    assert.ok(sh && sh.origin === 'shortened' && sh.derivedFrom === comp.id && sh.sylls.length > 0, `shorten mode ${mode}`);
+  }
+  // idiom fossilization
+  const idiom = { id: 'i1', title: 'goodbye', meaning: 'farewell', wordIds: [lex[0].id, lex[1].id, lex[2].id], customForm: '', literal: '', example: '' };
+  const foss = C.shortenIdiom({ ...s, lexicon: lex }, idiom, 1);
+  assert.ok(foss && foss.origin === 'idiom-shortened' && foss.sylls.length === 3);
+  // affix inflection (ablaut + affix)
+  const infl = C.inflectEntry({ ...s, lexicon: lex }, lex[0], s.affixes[0]);
+  assert.ok(infl && infl.origin === 'inflected' && infl.derivedFrom);
+  // etymology histories include the new origins
+  const pages = C.buildConlangPages({ ...s, lexicon: [...lex, foss, infl] }, { tag: 'conlang' });
+  assert.ok(pages.some((p) => p.name.includes('Etymology')));
+});

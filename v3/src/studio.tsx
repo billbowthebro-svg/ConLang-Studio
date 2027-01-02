@@ -149,6 +149,19 @@ const Check = (props: { checked: boolean; onChange: (v: boolean) => void; label:
   </label>
 );
 
+// Transient input values also survive host remounts.
+function useDraft<T>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = React.useState<T>(() => {
+    try { const raw = localStorage.getItem(SAVE_KEY + ':draft:' + key); if (raw !== null) return JSON.parse(raw) as T; } catch { /* ignore */ }
+    return initial;
+  });
+  const set = (nv: T) => {
+    setV(nv);
+    try { localStorage.setItem(SAVE_KEY + ':draft:' + key, JSON.stringify(nv)); } catch { /* ignore */ }
+  };
+  return [v, set];
+}
+
 function loadInitial(): ConlangState {
   try {
     const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_KEY);
@@ -197,18 +210,18 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     try { localStorage.setItem(SAVE_KEY + ':tab', t); } catch { /* storage unavailable */ }
   };
   const [status, setStatus] = React.useState<{ severity: 'success' | 'error' | 'info'; message: string } | null>(null);
-  const [newCons, setNewCons] = React.useState('');
-  const [newVowel, setNewVowel] = React.useState('');
-  const [gloss, setGloss] = React.useState('');
-  const [pos, setPos] = React.useState('Noun');
-  const [editingId, setEditingId] = React.useState<string | null>(null);
-  const [edit, setEdit] = React.useState<Partial<LexEntry>>({});
-  const [newAffix, setNewAffix] = React.useState<Partial<Affix>>({ type: 'suffix', form: '', gloss: '', target: 'Any', meaning: '' });
-  const [pairA, setPairA] = React.useState('');
-  const [pairB, setPairB] = React.useState('');
-  const [chA, setChA] = React.useState('');
-  const [chB, setChB] = React.useState('');
-  const [chTo, setChTo] = React.useState('');
+  const [newCons, setNewCons] = useDraft('newCons', '');
+  const [newVowel, setNewVowel] = useDraft('newVowel', '');
+  const [gloss, setGloss] = useDraft('gloss', '');
+  const [pos, setPos] = useDraft('pos', 'Noun');
+  const [editingId, setEditingId] = useDraft<string | null>('editingId', null);
+  const [edit, setEdit] = useDraft<Partial<LexEntry>>('edit', {});
+  const [newAffix, setNewAffix] = useDraft<Partial<Affix>>('newAffix', { type: 'suffix', form: '', gloss: '', target: 'Any', meaning: '' });
+  const [pairA, setPairA] = useDraft('pairA', '');
+  const [pairB, setPairB] = useDraft('pairB', '');
+  const [chA, setChA] = useDraft('chA', '');
+  const [chB, setChB] = useDraft('chB', '');
+  const [chTo, setChTo] = useDraft('chTo', '');
   const [lexFilter, setLexFilterRaw] = React.useState<'all' | 'roots' | 'idioms'>(() => {
     try { const f = localStorage.getItem(SAVE_KEY + ':filter'); if (f === 'all' || f === 'roots' || f === 'idioms') return f; } catch { /* ignore */ }
     return 'all';
@@ -217,8 +230,8 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     setLexFilterRaw(f);
     try { localStorage.setItem(SAVE_KEY + ':filter', f); } catch { /* storage unavailable */ }
   };
-  const [newIdiom, setNewIdiom] = React.useState({ title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
-  const [idiomWord, setIdiomWord] = React.useState('');
+  const [newIdiom, setNewIdiom] = useDraft('newIdiom', { title: '', customForm: '', literal: '', meaning: '', example: '', wordIds: [] as string[] });
+  const [idiomWord, setIdiomWord] = useDraft('idiomWord', '');
   const [big, setBigRaw] = React.useState(() => {
     try { return localStorage.getItem(SAVE_KEY + ':big') === '1'; } catch { return false; }
   });
@@ -226,19 +239,19 @@ export function StudioBody(props: { api?: PluginToolRenderProps['api'] }) {
     setBigRaw(v);
     try { localStorage.setItem(SAVE_KEY + ':big', v ? '1' : '0'); } catch { /* storage unavailable */ }
   };
-  const [newCat, setNewCat] = React.useState('');
-  const [newClass, setNewClass] = React.useState({ name: '', kind: 'Gender', marker: '' });
-  const [newSlot, setNewSlot] = React.useState({ cat: 'Noun', role: '' });
-  const [search, setSearch] = React.useState('');
-  const [posFilter, setPosFilter] = React.useState('');
-  const [originFilter, setOriginFilter] = React.useState('');
-  const [sortBy, setSortBy] = React.useState<'alpha' | 'pos'>('alpha');
-  const [newShift, setNewShift] = React.useState({ from: '', to: '', label: '' });
-  const [genField, setGenField] = React.useState(SEMANTIC_FIELDS[0][0]);
-  const [shortenMode, setShortenMode] = React.useState<'both' | 'first' | 'second'>('both');
-  const [sentence, setSentence] = React.useState<{ entry: LexEntry; role: string }[] | null>(null);
-  const [transText, setTransText] = React.useState('');
-  const [transResult, setTransResult] = React.useState<{ tokens: ReturnType<typeof translateText>['tokens'] } | null>(null);
+  const [newCat, setNewCat] = useDraft('newCat', '');
+  const [newClass, setNewClass] = useDraft('newClass', { name: '', kind: 'Gender', marker: '' });
+  const [newSlot, setNewSlot] = useDraft('newSlot', { cat: 'Noun', role: '' });
+  const [search, setSearch] = useDraft('search', '');
+  const [posFilter, setPosFilter] = useDraft('posFilter', '');
+  const [originFilter, setOriginFilter] = useDraft('originFilter', '');
+  const [sortBy, setSortBy] = useDraft<'alpha' | 'pos'>('sortBy', 'alpha');
+  const [newShift, setNewShift] = useDraft('newShift', { from: '', to: '', label: '' });
+  const [genField, setGenField] = useDraft('genField', SEMANTIC_FIELDS[0][0]);
+  const [shortenMode, setShortenMode] = useDraft<'both' | 'first' | 'second'>('shortenMode', 'both');
+  const [sentence, setSentence] = useDraft<{ entry: LexEntry; role: string }[] | null>('sentence', null);
+  const [transText, setTransText] = useDraft('transText', '');
+  const [transResult, setTransResult] = useDraft<{ tokens: ReturnType<typeof translateText>['tokens'] } | null>('transResult', null);
   const [useOrder, setUseOrder] = React.useState(true);
   const [autoCreate, setAutoCreate] = React.useState(false);
   const [showIpa, setShowIpa] = React.useState(true);
